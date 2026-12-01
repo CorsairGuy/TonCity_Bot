@@ -272,6 +272,18 @@ module.exports=function(app,ctx){
           }
           return{ok:true,results};
         }
+        if(mod==='buildings'){
+          const{CitySnapshot}=require('../../db/index');
+          const [snapshots,accs]=await Promise.all([CitySnapshot.findAll({attributes:['account','buildings']}),Account.findAll({attributes:['id','name','access_token']})]);
+          const available=new Map(accs.filter(a=>a.access_token).map(a=>[a.name,a]));
+          if(snapshots.length){
+          const result=await require('../../utils/buildingCatalog').refreshFleet(snapshots,available,async name=>apiForAcc(available.get(name)));
+          require('../../utils/buildingCatalog').publishFleet(result);
+          const first=result.results.find(r=>r.ok);
+          if(first)try{await require('../../utils/capitalCatalog').refresh(apiForAcc(available.get(first.name)));}catch(e){logger.warn(`[capital] каталог столицы: ${e.message}`);}
+          return {ok:result.missing.length===0&&result.conflicts.length===0&&!!first,results:result.results,missing:result.missing,conflicts:result.conflicts,unique:result.needed.length};
+          }
+        }
         const fn=moduleMap[mod];
         const accs=await Account.findAll({order:[['id','ASC']]});
         const results=[];

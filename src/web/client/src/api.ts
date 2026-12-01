@@ -282,8 +282,8 @@ export const api = {
   cityActionLogAll: (limit = 300) => req<{ ok: boolean; rows: CityActionLogRow[]; error?: string }>(`/api/city-action-log?limit=${limit}`),
 
   // Действия по городу (страница "Города" → "Действия") — заменяет автоматику по эталонному плану
-  buildingsList: (type: 'city' | 'capital' = 'city') =>
-    req<{ ok: boolean; buildings: BuildingDef[]; statistics_fallback?: BuildingDef[] }>(`/api/buildingslist?type=${type}`),
+  buildingsList: (type: 'city' | 'capital' = 'city', account?: string) =>
+    req<{ ok: boolean; buildings: BuildingDef[]; statistics_fallback?: BuildingDef[] }>(`/api/buildingslist?type=${type}${account ? `&account=${encodeURIComponent(account)}` : ''}`),
   cityStrategy: (account: string) =>
     req<{ ok: boolean; targets: CityStrategyTarget[]; queue: CityStrategyQueueItem[]; reconstructPlan: CityStrategyQueueItem[]; buildPlan?: { x: number; y: number; family_id: string }[]; error?: string }>(`/api/city-strategy/${encodeURIComponent(account)}`),
   saveCityStrategy: (account: string, targets: CityStrategyTarget[]) =>

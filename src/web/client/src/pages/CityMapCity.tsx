@@ -542,7 +542,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     // только этот аккаунт: раньше карта тянула снимки, политики и балансы всего флота
     allCounted([
       account ? api.city(account) : Promise.resolve({ ok: true, rows: [] as CityRow[] }),
-      api.buildingsList('city'),
+      api.buildingsList('city', account),
       account ? api.cityStrategy(account) : Promise.resolve({ ok: true, targets: [] as CityStrategyTarget[], queue: [] as CityStrategyQueueItem[], reconstructPlan: [] as CityStrategyQueueItem[], buildPlan: [] as { x: number; y: number; family_id: string }[] }),
       fetch('/api/coords?type=').then(r => r.json()).catch(() => ({ coords: [] })),
       (account ? api.policies(account) : Promise.resolve({ ok: false as const, byAccount: {} })).catch(() => ({ ok: false as const, byAccount: {} })),
@@ -661,7 +661,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   const statsParamMap = useMemo(() => statsCatalog(buildingsCatalog, statisticsFallback), [buildingsCatalog, statisticsFallback]);
   const displayBuildings = useMemo(() => applyQueue(owned, queue, buildingsCatalog), [owned, queue, buildingsCatalog]);
 
-  const labelFor = (id: string) => { const b = buildingParamMap.get(id); return b ? buildingName(b) : id; };
+  const labelFor = (id: string) => { const b = statsParamMap.get(id); return b ? buildingName(b) : id; };
   // здание на клетке → его каталожная запись (для стоимости реконструкции/реновации в очереди действий)
   const findInfoAt = (x: number, y: number) => {
     const b = owned.find(o => o.x === x && o.y === y);

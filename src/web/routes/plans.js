@@ -47,7 +47,8 @@ module.exports=function(app,ctx){
       // ровно на это была жалоба 21.08.2026, уже ПОСЛЕ починки каталога у бота.
       // СТОЛИЦА: свой формат; живой каталог /capitals/buildings/ (utils/capitalCatalog.js), фолбэк — capital_buildings.txt.
       if(req.query.type==='capital')return res.json({ok:true,buildings:require('../../utils/capitalCatalog').list()});
-      const map=require('../cityStats').buildingsMap();
+      const personal=require('../../utils/buildingCatalog').fleetCatalog();
+      const map=personal?new Map(personal.map(b=>[b.id,b])):require('../cityStats').buildingsMap();
       // Старый живой каталог может не содержать звёздные здания. Резервные определения
       // передаём отдельно только для расчёта показателей, не для цен и действий.
       const statistics_fallback=require('../../utils/buildingCatalog').statisticsFallback([...map.values()]);

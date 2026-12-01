@@ -209,7 +209,7 @@ export function CityWorld() {
   const statsByCity = useMemo(() => new Map(catalog.length ? cities.map(r => [r.account,
     cityStatsFor(r.buildings, statsMap, cabinets[r.account], r.guild, r.diversity ?? 0, r.targets, r.queue, globalPlan)] as const) : []),
   [cities, statsMap, cabinets, globalPlan]);
-  const labelFor = (id: string) => { const b = catMap.get(id); return b ? buildingName(b) : id; };
+  const labelFor = (id: string) => { const b = statsMap.get(id); return b ? buildingName(b) : id; };
 
   // ── раскладка: город i в общей сетке стоит со сдвигом (col·STEP, row·STEP) ──────────────────
   const cols = Math.max(1, Math.ceil(Math.sqrt(cities.length)));

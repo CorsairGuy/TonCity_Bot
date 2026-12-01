@@ -98,4 +98,69 @@ async function ensureFresh(api){
   return inFlight;
 }
 
-module.exports={refresh,ensureExists,ensureFresh,liveFile,liveAgeMs,mergeObserved,statisticsFallback};
+// Жадное покрытие: выбираем город с наибольшим числом ещё не покрытых типов.
+function chooseCoverage(snapshots,needed,excluded=new Set()){
+  let best=null;
+  for(const row of snapshots){
+    if(excluded.has(row.account))continue;
+    let buildings;try{buildings=Array.isArray(row.buildings)?row.buildings:JSON.parse(row.buildings||"[]");}catch(_){continue;}
+    if(!Array.isArray(buildings))continue;
+    const ids=[...new Set(buildings.map(b=>b?.id).filter(id=>typeof id==="string"&&needed.has(id)))];
+    if(ids.length&&(!best||ids.length>best.ids.length||(ids.length===best.ids.length&&row.account<best.account)))best={account:row.account,ids};
+  }
+  return best;
+}
+async function refreshFleet(snapshots,available,apiFor){
+  const rows=snapshots.filter(r=>available.has(r.account));
+  const needed=new Set();
+  for(const row of snapshots){let list;try{list=Array.isArray(row.buildings)?row.buildings:JSON.parse(row.buildings||"[]");}catch(_){continue;}if(Array.isArray(list))for(const b of list)if(typeof b?.id==="string")needed.add(b.id);}
+  const allNeeded=new Set(needed),attempted=new Set(),results=[],collected=new Map(),conflicts=new Set();let first=null;
+  while(needed.size){
+    const chosen=chooseCoverage(rows,needed,attempted);if(!chosen)break;
+    attempted.add(chosen.account);
+    try{const api=await apiFor(chosen.account);const list=extractList(await api.get("/buildings/"));if(!list)throw new Error("некорректный каталог");
+      if(!first)first=list;
+      let covered=0;for(const b of list){if(!b||typeof b.id!=="string")continue;const prev=collected.get(b.id);if(prev&&Number(prev.base_price)!==Number(b.base_price)){conflicts.add(b.id);collected.delete(b.id);}else if(!conflicts.has(b.id))collected.set(b.id,b);if(needed.delete(b.id))covered++;}
+      results.push({name:chosen.account,ok:true,received:list.length,covered});
+    }catch(e){results.push({name:chosen.account,ok:false,error:e.message});}
+  }
+  if(collected.size){
+    let old=[];if(fs.existsSync(OBSERVED_FILE)){old=JSON.parse(fs.readFileSync(OBSERVED_FILE,"utf8"));if(!Array.isArray(old))throw new Error("повреждён архив каталога зданий");}
+    fs.writeFileSync(OBSERVED_FILE,JSON.stringify(mergeObserved(old,[...collected.values()]),null,1),"utf8");
+    fs.writeFileSync(LIVE_FILE,JSON.stringify(first,null,1),"utf8");
+    require("../web/cityStats").invalidateBuildingsMap();
+  }
+  return {results,buildings:[...collected.values()],needed:[...allNeeded],missing:[...needed],conflicts:[...conflicts]};
+}
+// Общий актуальный каталог: сбор выполняется один раз на все параллельные циклы.
+let fleet=null,fleetPending=null,fleetCheckedAt=0,fleetScanAt=0,fleetAttemptAt=0;
+async function ensureFleet(){
+  if(fleetPending)return fleetPending;
+  const now=Date.now();
+  if(fleet&&now-fleetScanAt<60000)return fleet;
+  if(!fleet&&now-fleetAttemptAt<60000)return null;
+  fleetScanAt=now;fleetAttemptAt=now;
+  fleetPending=(async()=>{
+    try{
+      const {CitySnapshot,Account}=require('../db/index');
+      const [snapshots,accounts]=await Promise.all([CitySnapshot.findAll({attributes:['account','buildings']}),Account.findAll({attributes:['id','name','access_token']})]);
+      const available=new Map(accounts.filter(a=>a.access_token).map(a=>[a.name,a]));
+      if(!snapshots.length||!available.size)return fleet;
+      if(fleet&&now-fleetCheckedAt<TTL_MS){
+        const known=new Set(fleet.needed);let hasNew=false;
+        for(const row of snapshots){let buildings;try{buildings=JSON.parse(row.buildings||'[]');}catch(_){continue;}if(Array.isArray(buildings)&&buildings.some(b=>typeof b?.id==='string'&&!known.has(b.id))){hasNew=true;break;}}
+        if(!hasNew)return fleet;
+      }
+      fleetCheckedAt=now;
+      const {apiForAcc}=require('../web/lib/api');
+      const result=await refreshFleet(snapshots,available,async name=>apiForAcc(available.get(name)));
+      if(result.buildings.length){fleet=result;logger.info('[buildings] общий каталог: '+result.buildings.length+' записей, запросов '+result.results.length+', не покрыто '+result.missing.length+', конфликтов цен '+result.conflicts.length);}
+      return fleet;
+    }catch(e){logger.warn('[buildings] сбор каталога: '+e.message);return fleet;}
+    finally{fleetPending=null;}
+  })();
+  return fleetPending;
+}
+function fleetCatalog(){return fleet?.buildings||null;}
+function publishFleet(result){if(result?.buildings?.length){fleet=result;fleetCheckedAt=Date.now();fleetScanAt=fleetCheckedAt;}}
+module.exports={refresh,ensureExists,ensureFresh,liveFile,liveAgeMs,mergeObserved,statisticsFallback,chooseCoverage,refreshFleet,ensureFleet,fleetCatalog,publishFleet};

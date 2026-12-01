@@ -417,7 +417,8 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
     const lvl=Number(b.level||0);
     if(lvl>=targetLevel)continue;
     const info=buildingsMap.get(b.id);
-    if(!info||b.id.startsWith('SPE_')||info.category==='special')continue;
+    if(!info){skipped.push(`(${t.x},${t.y}) ${b.id} нет актуальной цены в каталоге; цель плана пропущена`);continue;}
+    if(b.id.startsWith('SPE_')||info.category==='special')continue;
     candidates.push({key,b,info,lvl});
   }
   candidates.sort((x,y)=>upgradeDuration(x.info,x.lvl)-upgradeDuration(y.info,y.lvl)||x.lvl-y.lvl||Number(x.b.y)-Number(y.b.y)||Number(x.b.x)-Number(y.b.x));
@@ -617,13 +618,16 @@ async function runProgress(api,name,opts={}){
   // ensureFresh (а не ensureExists) сам переспрашивает /buildings/ раз в TTL_MS (6ч, см.
   // buildingCatalog.js) без всякой кнопки — именно это и было задумано комментарием там же
   // («Устаревшее авто-обновление по TTL... нигде не вызывается»), просто никогда не включено.
-  await require('../utils/buildingCatalog').ensureFresh(api).catch(()=>{});
+  const catalogUtil=require('../utils/buildingCatalog');
+  const fleet=catalogUtil.ensureFleet?await catalogUtil.ensureFleet():null;
+  const accountBuildings=fleet?.buildings||null;
+  if(!accountBuildings)await catalogUtil.ensureFresh(api).catch(()=>{});
   // условия построек для панели города — в БД раз в проход (панель в игру не ходит, см. utils/cityLiveData.js)
   await require('../utils/cityLiveData').syncBuildCriteria(api,name).catch(e=>logger.warn(`[${name}] [progress] критерии построек: ${e.message}`));
   const{upgrading=true}=opts;
   if(isCityPaused()){logger.info(`[${name}] [progress] прокачка на паузе — пропускаю`);return;}
   try{
-    const buildingsMap=cityBuildingsMap();
+    let buildingsMap=accountBuildings?new Map(accountBuildings.map(b=>[b.id,b])):cityBuildingsMap();
     const[initialGuild,{builderBonus:policyBuilderBonus,upgradeCostMultiplier,buildCostMultiplier}]=await Promise.all([guildBonuses.ensure(api,name),loadPolicyEffects(api)]);
     let{discount,buildDiscount,additionalBuilder}=initialGuild;
     let guildRevision=initialGuild.revision,builderBonus=additionalBuilder+policyBuilderBonus;
@@ -762,7 +766,7 @@ async function runProgress(api,name,opts={}){
       if(cityMutation.revision(name)!==mapRevision||guildBonuses.current(name)?.revision!==batchGuildRevision)continue;
       // почему очередь пропустила записи — видно в логе, а не только в поведении
 
-      if(skipped&&skipped.length)logger.info(`[${name}] [progress] очередь пропустила: ${skipped.join('; ')}`);
+      if(skipped&&skipped.length)logger.info(`[${name}] [progress] план/очередь пропустили: ${skipped.join('; ')}`);
       // ВАЖНО: одно и то же здание может стоять в очереди НЕСКОЛЬКО раз подряд (несколько
       // последовательных апгрейдов) — consumedQueueKeys содержит ключ клетки РОВНО столько раз,
       // сколько её реально запустили в этом проходе (обычно 1); persistQueue убирает строго по
