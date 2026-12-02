@@ -749,6 +749,7 @@ function NotifyDialog({ guildId, campaign, onClose, onFlash }: { guildId: string
 // Просьба союзника о помощи: участник вызывается в подкрепление, офицеры нашей гильдии решают по заявкам своих же участников
 function AllyCallCard({ guildId, call, isAdmin, onRefresh, onFlash }: { guildId: string; call: MidAllyCall; isAdmin: boolean; onRefresh: () => void; onFlash: (m: string, ok: boolean) => void }) {
   const [busy, setBusy] = useState<string | null>(null);
+  const [volunteerOpen, setVolunteerOpen] = useState(false);
   const c = call.campaign;
   const run = async (key: string, p: Promise<{ ok: boolean; error?: string }>, ok: string) => {
     setBusy(key);
@@ -769,10 +770,12 @@ function AllyCallCard({ guildId, call, isAdmin, onRefresh, onFlash }: { guildId:
             {blocked && !call.my_status ? ` · нельзя: ${blocked}` : ''}
           </Text>
         </Box>
-        {call.my_status === 'pending' || call.my_status === 'approved'
-          ? <Button leadingVisual={XIcon} loading={busy === 'w'} onClick={() => run('w', api.midCampaignsVolunteer(guildId, c.id, true), 'Заявка отозвана')}>Отозвать</Button>
-          : <Button variant="primary" leadingVisual={RocketIcon} loading={busy === 'v'} disabled={call.can_volunteer === false} onClick={() => run('v', api.midCampaignsVolunteer(guildId, c.id), 'Заявка отправлена')}>Вызваться помочь</Button>}
+        <Box sx={{ display: 'flex', gap: 2 }}>
+          {(call.my_status === 'pending' || call.my_status === 'approved') && <Button leadingVisual={XIcon} loading={busy === 'w'} onClick={() => run('w', api.midCampaignsVolunteer(guildId, c.id, true), 'Заявка отозвана')}>Отозвать</Button>}
+          <Button variant="primary" leadingVisual={RocketIcon} onClick={() => setVolunteerOpen(true)}>Вызваться помочь</Button>
+        </Box>
       </Box>
+      {volunteerOpen && <DeployDialog guildId={guildId} campaignId={c.id} volunteer onClose={() => setVolunteerOpen(false)} onRefresh={onRefresh} />}
       {(call.is_admin ?? isAdmin) && pending.length > 0 && (
         <Box sx={{ mt: 2, pt: 2, borderTop: '1px solid', borderColor: 'border.muted', display: 'flex', flexDirection: 'column', gap: 1 }}>
           <Text sx={{ fontSize: 0, color: 'fg.muted', fontWeight: 'bold' }}>Заявки добровольцев</Text>
@@ -797,7 +800,8 @@ interface CampaignsSectionProps {
   onFlash: (msg: string, ok: boolean) => void;
 }
 
-function DeployDialog({ guildId, campaign, onClose, onRefresh }: { guildId: string; campaign: MidCampaign; onClose: () => void; onRefresh: () => void }) {
+function DeployDialog({ guildId, campaign, campaignId, volunteer = false, onClose, onRefresh }: { guildId: string; campaign?: MidCampaign; campaignId?: number; volunteer?: boolean; onClose: () => void; onRefresh: () => void }) {
+  const id = campaignId ?? campaign!.id;
   const [accounts, setAccounts] = useState<MidDeployAccount[] | null>(null);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [results, setResults] = useState<MidDeployAccount[] | null>(null);
@@ -805,30 +809,34 @@ function DeployDialog({ guildId, campaign, onClose, onRefresh }: { guildId: stri
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    api.midCampaignsDeployCandidates(guildId, campaign.id).then(r => {
+    (volunteer ? api.midCampaignsVolunteerCandidates(guildId, id) : api.midCampaignsDeployCandidates(guildId, id)).then(r => {
       if (!active) return;
       if (!r.ok) { setError(r.error ?? 'Ошибка проверки'); return; }
       setAccounts(r.accounts ?? []);
     });
     return () => { active = false; };
-  }, [guildId, campaign.id]);
+  }, [guildId, id, volunteer]);
   const submit = async () => {
     setBusy(true);
-    const r = await api.midCampaignsDeploySelected(guildId, campaign.id, [...selected]);
-    setBusy(false);
-    if (!r.ok) { setError(r.error ?? 'Ошибка'); return; }
-    setResults(r.results ?? []); setSelected(new Set()); onRefresh();
+    try {
+      const r = await (volunteer ? api.midCampaignsVolunteerSelected(guildId, id, [...selected]) : api.midCampaignsDeploySelected(guildId, id, [...selected]));
+      if (!r.ok) { setError(r.error ?? 'Ошибка'); return; }
+      setResults(r.results ?? []); setSelected(new Set()); onRefresh();
+    } catch {
+      setResults((accounts ?? []).filter(a => selected.has(a.id)).map(a => ({ ...a, ok: false, reason: 'Результат неизвестен: проверьте кампанию перед повтором' })));
+      setSelected(new Set()); onRefresh();
+    } finally { setBusy(false); }
   };
-  return <Dialog title={campaign.my_side === 'defender' ? 'Встать на защиту' : 'Вступить в атаку'} onClose={onClose} width="medium" position={{ narrow: 'bottom', regular: 'center' }}
-    footerButtons={[{ content: 'Закрыть', onClick: onClose, disabled: busy }, ...(!results ? [{ content: `Вступить (${selected.size})`, buttonType: 'primary' as const, onClick: submit, disabled: busy || !selected.size, loading: busy }] : [])]}>
-    <Text sx={{ display: 'block', mb: 2 }}>До конца боя выбранные аккаунты будут мобилизованы: доход снижается, выход из гильдии и изменение военных политик ограничены.</Text>
+  return <Dialog title={volunteer ? 'Помощь союзникам' : campaign?.my_side === 'defender' ? 'Встать на защиту' : 'Вступить в атаку'} onClose={onClose} width="medium" position={{ narrow: 'bottom', regular: 'center' }}
+    footerButtons={[{ content: 'Закрыть', onClick: onClose, disabled: busy }, ...(!results ? [{ content: `${volunteer ? 'Отправить заявки' : 'Вступить'} (${selected.size})`, buttonType: 'primary' as const, onClick: submit, disabled: busy || !selected.size, loading: busy }] : [])]}>
+    <Text sx={{ display: 'block', mb: 2 }}>{volunteer ? 'Выберите подключённые аккаунты вашей гильдии для отправки заявок.' : 'До конца боя выбранные аккаунты будут мобилизованы: доход снижается, выход из гильдии и изменение военных политик ограничены.'}</Text>
     {error && <Flash variant="danger" sx={{ mb: 2 }}>{error}</Flash>}
-    {results ? results.map(a => <Text key={a.id} sx={{ display: 'block', mb: 1 }}>{a.name}: {a.ok ? 'в кампании' : a.reason ?? 'не удалось подтвердить'}</Text>) : !accounts ? (!error && <Spinner size="small" />) : <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    {results ? results.map(a => <Text key={a.id} sx={{ display: 'block', mb: 1 }}>{a.name}: {a.ok ? (volunteer ? 'заявка отправлена' : 'в кампании') : a.reason ?? 'не удалось подтвердить'}</Text>) : !accounts ? (!error && <Spinner size="small" />) : <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       {!accounts.length && <Text>Аккаунты не найдены.</Text>}
       <Button size="small" onClick={() => setSelected(new Set(accounts.filter(a => a.eligible).map(a => a.id)))}>Выбрать доступные</Button>
       {accounts.map(a => <FormControl key={a.id} disabled={!a.eligible}>
         <Checkbox checked={selected.has(a.id)} onChange={e => setSelected(s => { const n = new Set(s); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} />
-        <FormControl.Label>{a.name}{a.reason ? ` — ${a.reason}` : ''}</FormControl.Label>
+        <FormControl.Label>{a.name}{a.reason ? ` — ${VOLUNTEER_BLOCK[a.reason] ?? a.reason}` : ''}</FormControl.Label>
       </FormControl>)}
     </Box>}
   </Dialog>;

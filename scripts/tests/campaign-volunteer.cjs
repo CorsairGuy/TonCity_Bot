@@ -1,0 +1,4 @@
+'use strict';
+const assert=require('node:assert/strict');const svc=require('../../src/modules/campaignVolunteer');
+function api(status,postError=false){let calls=0,posts=0;return{get:async p=>{if(p==='/users/me/guild')return{guild:{id:7}};calls++;return{ally_calls:[{campaign:{id:3},can_volunteer:true,my_status:calls>1?'pending':status}]};},post:async()=>{posts++;if(postError)throw Error('timeout');},posts:()=>posts};}
+(async()=>{let a=api(null);assert.equal((await svc.inspect(a,7,3)).eligible,true);a=api(null);assert.equal((await svc.volunteer(a,7,3)).ok,true);assert.equal(a.posts(),1);a=api('pending');assert.equal((await svc.volunteer(a,7,3)).ok,false);assert.equal(a.posts(),0);a=api(null,true);assert.equal((await svc.volunteer(a,7,3)).ok,true);assert.equal(a.posts(),1);console.log('PASS volunteer: membership, personal eligibility, confirmation and no repeated POST');})().catch(e=>{console.error(e);process.exitCode=1;});

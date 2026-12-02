@@ -448,6 +448,10 @@ export const api = {
     req<{ ok: boolean; accounts?: MidDeployAccount[]; error?: string }>(`/api/mid-live/${encodeURIComponent(guildId)}/campaigns/deploy-candidates?campaign_id=${campaignId}`),
   midCampaignsDeploySelected: (guildId: string, campaignId: number, ids: number[]) =>
     req<{ ok: boolean; results?: MidDeployAccount[]; error?: string }>(`/api/mid-live/${encodeURIComponent(guildId)}/campaigns/deploy-selected`, post({ campaign_id: campaignId, account_ids: ids })),
+  midCampaignsVolunteerCandidates: (guildId: string, campaignId: number) =>
+    req<{ ok: boolean; accounts?: MidDeployAccount[]; error?: string }>(`/api/mid-live/${encodeURIComponent(guildId)}/campaigns/volunteer-candidates?campaign_id=${campaignId}`),
+  midCampaignsVolunteerSelected: (guildId: string, campaignId: number, ids: number[]) =>
+    req<{ ok: boolean; results?: MidDeployAccount[]; error?: string }>(`/api/mid-live/${encodeURIComponent(guildId)}/campaigns/volunteer-selected`, post({ campaign_id: campaignId, account_ids: ids })),
   midCampaignsVolunteer: (guildId: string, campaignId: number, withdraw = false) =>
     req<{ ok: boolean; error?: string }>(`/api/mid-live/${encodeURIComponent(guildId)}/campaigns/volunteer${withdraw ? '/withdraw' : ''}`, post({ campaign_id: campaignId })),
   midCampaignsDecide: (guildId: string, campaignId: number, userId: number, approve: boolean) =>
