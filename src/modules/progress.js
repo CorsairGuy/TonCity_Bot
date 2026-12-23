@@ -560,6 +560,10 @@ async function runPendingReconstructions(api,name,current,buildingsMap){
     if(resources.components<output.components)continue;
     const ok=await runProgressAction(name,`reconstruct ${b.id} at (${b.x},${b.y})`,async()=>{
       await sleep(1000);
+      // За время ожидания цель могли изменить или удалить: старый снимок нельзя исполнять.
+      const latest=(await cityPlans.loadPlans(name)).reconstructPlan;
+      const currentPlan=latest.find(v=>Number(v.x)===Number(p.x)&&Number(v.y)===Number(p.y));
+      if(!currentPlan||(currentPlan.target_level??null)!==(p.target_level??null))throw new Error('План реконструкции изменён');
       await api.post('/progress/',[{type:'reconstruct',id:b.id,x:b.x,y:b.y}]);
       logger.info(`[${name}] [progress] reconstruct ${b.id} at (${b.x},${b.y}) — план выполнен`);
     });
