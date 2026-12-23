@@ -586,7 +586,7 @@ export const api = {
     req<{ ok: boolean; results: { id: number; name: string; ok: boolean; error?: string }[] }>('/api/market/buy', post({ offer_id: offerId, account_ids: accountIds })),
   marketBuySelected: (accountId: number, offers: MarketOffer[], requestId: string) =>
     req<{ ok: boolean; error?: string; results?: MarketBulkResult[]; refresh_error?: string }>('/api/market/buy-selected', post({ account_id: accountId, request_id: requestId,
-      offers: offers.map(o => ({ id: o.id, market_id: o.market_id, item_id: o.item_id, item_category: o.item_category, item_rarity: o.item_rarity, currency: o.listing_currency, price: o.display_price })),
+      offers: offers.map(o => ({ id: o.id, market_id: o.market_id, item_id: o.item_id, item_category: o.item_category, item_rarity: o.item_rarity, currency: o.listing_currency, price: o.display_price, available_at: o.available_at })),
     })),
   marketAutoBuy: (p: { item_id?: number; categories?: string; rarities?: string; currency: string; max_price: number; max_budget?: number; account_ids: number[] }) =>
     req<{ ok: boolean; available: number; planned: number; spent: number; results: { offer_id: number; account_id: number; name: string; price: number; ok: boolean; error?: string }[] }>('/api/market/auto-buy', post(p)),
@@ -2475,4 +2475,4 @@ export interface GuildFeesState {
 }
 export type GuildFeesResponse = { ok: boolean; error?: string; refresh_error?: string | null; paid_amount?: number; already?: boolean } & Partial<GuildFeesState>;
 
-export interface MarketBulkResult { offer_id: number; ok: boolean; error?: string; uncertain?: boolean; skipped?: boolean }
+export interface MarketBulkResult { offer_id: number; ok: boolean; error?: string; uncertain?: boolean; skipped?: boolean; scheduled?: boolean }

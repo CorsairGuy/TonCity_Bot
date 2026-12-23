@@ -7,20 +7,20 @@ function parse(body){
   const seen=new Set(),offers=body.offers.map(o=>{
     const id=Number(o.id),item_id=Number(o.item_id),market_id=Number(o.market_id),price=Number(o.price);
     if(!Number.isSafeInteger(id)||id<=0||seen.has(id)||!Number.isSafeInteger(item_id)||item_id<0||!Number.isSafeInteger(market_id)||market_id<0||o.price==null||!Number.isFinite(price)||price<0||!['crystals','ton'].includes(o.currency)||typeof o.item_rarity!=='string'||typeof o.item_category!=='string')throw new Error('Неверные данные или повтор лота');
-    seen.add(id);return{id,item_id,market_id,price,currency:o.currency,item_rarity:o.item_rarity,item_category:o.item_category};
+    seen.add(id);return{id,item_id,market_id,price,currency:o.currency,item_rarity:o.item_rarity,item_category:o.item_category,available_at:o.available_at||null};
   });
   return{accountId,requestId,offers};
 }
-function verify(actual,expected,mine){
+function verify(actual,expected,mine,allowEscrow=false){
   if(!actual||actual.id==null||actual.item_id==null||actual.market_id==null||Number(actual.id)!==expected.id||Number(actual.item_id)!==expected.item_id||Number(actual.market_id)!==expected.market_id||actual.item_category!==expected.item_category||actual.item_rarity!==expected.item_rarity)throw new Error('Предмет лота изменился; обновите витрину');
   if(mine.has(expected.id)||actual.your_offer===true)throw new Error('Лоты своих аккаунтов покупать нельзя');
-  if((actual.market_type??'direct')!=='direct'||actual.status!=='active'||actual.sold_at||actual.can_buy===false)throw new Error('Лот недоступен для прямой покупки');
-  if(actual.available_at&&(!Number.isFinite(Date.parse(actual.available_at))||Date.parse(actual.available_at)>Date.now()))throw new Error('Эскроу-лот ещё не открылся');
+  if((actual.market_type??'direct')!=='direct'||actual.status!=='active'||actual.sold_at||(actual.can_buy===false&&!(allowEscrow&&actual.available_at&&Date.parse(actual.available_at)>Date.now())))throw new Error('Лот недоступен для прямой покупки');
+  if(actual.available_at&&(!Number.isFinite(Date.parse(actual.available_at))||(!allowEscrow&&Date.parse(actual.available_at)>Date.now())))throw new Error('Эскроу-лот ещё не открылся');
   if(actual.ends_at&&(!Number.isFinite(Date.parse(actual.ends_at))||Date.parse(actual.ends_at)<=Date.now()))throw new Error('Срок лота истёк');
   const price=Number(actual.display_price);
   if(actual.display_price==null||actual.listing_currency!==expected.currency||!Number.isFinite(price)||price<0||price>expected.price)throw new Error('Цена или валюта лота изменилась; обновите витрину');
 }
-function createBuyer({db,makeApiForAccount,marketAccess,opRegistry}){
+function createBuyer({db,makeApiForAccount,marketAccess,opRegistry,scheduleSnipe}){
   const operations=new Map(),busy=new Set();
   return async function buy(body){
     const p=parse(body),key=p.accountId+':'+p.requestId,fingerprint=JSON.stringify(p.offers);
@@ -44,9 +44,13 @@ function createBuyer({db,makeApiForAccount,marketAccess,opRegistry}){
         let posted=false;
         try{
           const detail=await api.get('/market/direct/'+offer.id);
-          verify(detail?.offer||detail,offer,mine);
+          const actual=detail?.offer||detail;
+          const escrow=!!offer.available_at&&Date.parse(offer.available_at)>Date.now();
+          verify(actual,offer,mine,escrow);
+          if(escrow&&(!actual.available_at||Date.parse(actual.available_at)!==Date.parse(offer.available_at)))throw new Error('Время открытия лота изменилось; обновите витрину');
           // Сверяем локальные листинги ещё раз: лот мог появиться у другого нашего аккаунта уже во время пакета.
           if(await db.MarketListing.findOne({where:{listing_id:offer.id},attributes:['listing_id']}))throw new Error('Лоты своих аккаунтов покупать нельзя');
+          if(escrow){await scheduleSnipe(acc,offer);results.push({offer_id:offer.id,ok:true,scheduled:true});continue;}
           posted=true;attempted=true;
           await api.post('/market/direct/buy',{offer_id:offer.id});
           results.push({offer_id:offer.id,ok:true});

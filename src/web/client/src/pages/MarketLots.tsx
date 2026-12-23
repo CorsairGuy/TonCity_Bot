@@ -797,7 +797,7 @@ export function MarketLots() {
       )}
 
       {selected.size > 0 && <Box role="region" aria-label="Выбранные лоты" sx={{ position: 'sticky', bottom: 0, zIndex: 1, mt: 3, p: 3, bg: 'canvas.overlay', border: '1px solid', borderColor: 'border.default', borderRadius: 2, boxShadow: 'shadow.medium', display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
-        <Box sx={{ flex: '1 1 180px' }}><Text sx={{ display: 'block', fontWeight: 600, mb: 1 }}>Выбрано {selected.size} / 100 лотов</Text><BulkPrice offers={selectedOffers} /><Text sx={{ display: 'block', color: 'fg.muted', fontSize: 0, mt: 1 }}>Включая выбор на других страницах и в фильтрах · только прямая покупка</Text></Box>
+        <Box sx={{ flex: '1 1 180px' }}><Text sx={{ display: 'block', fontWeight: 600, mb: 1 }}>Выбрано {selected.size} / 100 лотов</Text><BulkPrice offers={selectedOffers} /><Text sx={{ display: 'block', color: 'fg.muted', fontSize: 0, mt: 1 }}>Включая выбор на других страницах и в фильтрах · покупка и снайпы</Text></Box>
         <Button disabled={!!bulkOpen} onClick={() => { setSelected(new Map()); setSelectionNotice(''); }}>Снять выбор</Button>
         <Button variant="primary" disabled={!!bulkOpen || loading} onClick={() => setBulkOpen(selectedOffers)}>Купить выбранные</Button>
       </Box>}

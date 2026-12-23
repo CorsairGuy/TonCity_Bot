@@ -323,7 +323,12 @@ module.exports=function(app,ctx){
   let bulkBuyer;
   app.post('/api/market/buy-selected',async(req,res)=>{
     try{
-      if(!bulkBuyer)bulkBuyer=require('../lib/marketBulkBuy').createBuyer({db:require('../../db/index'),makeApiForAccount,marketAccess,opRegistry});
+      if(!bulkBuyer)bulkBuyer=require('../lib/marketBulkBuy').createBuyer({db:require('../../db/index'),makeApiForAccount,marketAccess,opRegistry,scheduleSnipe:async(acc,o)=>{
+        const db=require('../../db/index');
+        const [row,created]=await db.MarketSnipe.findOrCreate({where:{offer_id:o.id,account_id:acc.id},defaults:{account:acc.name,item_id:o.item_id,currency:o.currency,price:o.price,available_at:o.available_at,status:'pending',created_at:new Date()}});
+        if(!created)await row.update({account:acc.name,item_id:o.item_id,currency:o.currency,price:o.price,available_at:o.available_at,status:'pending',error:null});
+        scheduleSnipe(row.id,Date.parse(o.available_at));
+      }});
       res.json(await bulkBuyer(req.body));
     }catch(e){res.status(400).json({ok:false,error:e.message});}
   });
@@ -496,7 +501,7 @@ module.exports=function(app,ctx){
   // больше нет), а часы бота и игры расходятся — запрос может уйти на десятки миллисекунд раньше,
   // чем лот реально открылся, и игра ответит отказом. Повторы закрывают этот зазор, не жертвуя
   // временем: если первая попытка успешна, остальных не будет. Всего окно ~450мс.
-  const SNIPE_TRIES=4;
+  const SNIPE_TRIES=1;
   const SNIPE_RETRY_DELAY=150;
   const snipeTimers=new Map();
   // Прогрев за SNIPE_WARMUP_LEAD до открытия лота. Без него ПЕРВЫЙ же запрос снайпа платил за
@@ -554,6 +559,10 @@ module.exports=function(app,ctx){
     for(let i=0;i<SNIPE_TRIES;i++){
       if(i)await sleep(SNIPE_RETRY_DELAY);
       try{
+        const mine=await db.MarketListing.findOne({where:{listing_id:s.offer_id},attributes:['listing_id']});
+        if(mine)throw new Error('Лот своего аккаунта');
+        const detail=await api.get(`/market/direct/${s.offer_id}`),offer=detail?.offer||detail;
+        if(offer?.your_offer||offer?.status!=='active'||offer?.can_buy===false||(s.item_id!=null&&Number(offer.item_id)!==Number(s.item_id))||(s.currency&&offer.listing_currency!==s.currency)||(s.price!=null&&(!Number.isFinite(Number(offer.display_price))||Number(offer.display_price)>Number(s.price))))throw new Error('Лот или цена изменились');
         await api.post('/market/direct/buy',{offer_id:s.offer_id});
         await s.update({status:'done',error:null});
         logger.info(`[snipe] offer ${s.offer_id} куплен аккаунтом ${s.account_id}${i?` (попытка ${i+1})`:''}`);

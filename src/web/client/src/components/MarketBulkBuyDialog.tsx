@@ -10,8 +10,8 @@ import { useAsk } from '../hooks/useAsk';
 export function bulkUnavailable(o: MarketOffer): string | null {
   if (o.mine_account != null || o.your_offer) return 'Лот своего аккаунта';
   if ((o.market_type ?? 'direct') !== 'direct') return 'Только прямая покупка; используйте действие у лота';
-  if (o.status !== 'active' || o.sold_at || o.can_buy === false) return 'Лот недоступен';
-  if (o.available_at && (!Number.isFinite(Date.parse(o.available_at)) || Date.parse(o.available_at) > Date.now())) return 'Эскроу: используйте «Снайп»';
+  if (o.status !== 'active' || o.sold_at || (o.can_buy === false && !(o.available_at && Date.parse(o.available_at) > Date.now()))) return 'Лот недоступен';
+  if (o.available_at && !Number.isFinite(Date.parse(o.available_at))) return 'Время открытия недоступно';
   if (o.ends_at && (!Number.isFinite(Date.parse(o.ends_at)) || Date.parse(o.ends_at) <= Date.now())) return 'Срок лота истёк';
   if (o.display_price == null || !['crystals', 'ton'].includes(o.listing_currency) || !Number.isFinite(Number(o.display_price)) || Number(o.display_price) < 0) return 'Цена недоступна';
   return null;
@@ -24,7 +24,7 @@ export function bulkTotals(offers: MarketOffer[]) {
   }, { crystals: 0, ton: 0 });
 }
 export function offerFingerprint(o: MarketOffer) {
-  return JSON.stringify([o.id, o.market_id, o.item_id, o.item_category, o.item_rarity, o.listing_currency, Number(o.display_price)]);
+  return JSON.stringify([o.id, o.market_id, o.item_id, o.item_category, o.item_rarity, o.listing_currency, Number(o.display_price), o.available_at]);
 }
 export function BulkPrice({ offers }: { offers: MarketOffer[] }) {
   const totals = bulkTotals(offers);
@@ -39,6 +39,8 @@ export function MarketBulkBuyDialog({ offers, accounts, onClose, onFinished }: {
   offers: MarketOffer[]; accounts: Account[]; onClose: () => void; onFinished: () => void;
 }) {
   const ask = useAsk();
+  const immediate = offers.filter(o => !o.available_at || Date.parse(o.available_at) <= Date.now());
+  const delayed = offers.filter(o => o.available_at && Date.parse(o.available_at) > Date.now());
   const totals = bulkTotals(offers), needsTon = offers.some(o => o.listing_currency === 'ton');
   const [ton, setTon] = useState<Map<number, number | null> | null>(needsTon ? null : new Map());
   const [access, setAccess] = useState<Set<number> | null>(null);
@@ -69,7 +71,7 @@ export function MarketBulkBuyDialog({ offers, accounts, onClose, onFinished }: {
     if (lock.current || terminal) return;
     lock.current = true; setBusy(account.id);
     try {
-      if (!await ask('Купить выбранные лоты?', <Box><Text>{account.name} · {offers.length} лотов</Text><Box sx={{ mt: 2 }}><BulkPrice offers={offers} /></Box></Box>, { ok: 'Купить всё' })) return;
+      if (!await ask('Купить выбранные лоты?', <Box><Text>{account.name}</Text><Box sx={{ mt: 2 }}>Купить сейчас: {immediate.length} · <BulkPrice offers={immediate} /></Box><Box sx={{ mt: 2 }}>Назначить снайпы: {delayed.length} · <BulkPrice offers={delayed} /></Box></Box>, { ok: 'Подтвердить' })) return;
       setTerminal(true);
       const d = await api.marketBuySelected(account.id, offers, requestId.current);
       setResults(d.results ?? []);
@@ -80,14 +82,14 @@ export function MarketBulkBuyDialog({ offers, accounts, onClose, onFinished }: {
     } finally { lock.current = false; setBusy(null); }
   };
   return <Dialog title="Купить выбранные лоты" width="large" position={{ narrow: 'bottom', regular: 'center' }} onClose={() => { if (!lock.current) onClose(); }}>
-    <Box sx={{ mb: 3 }}><Text sx={{ display: 'block', fontWeight: 600, mb: 2 }}>{offers.length} лотов · итоговая цена</Text><BulkPrice offers={offers} /></Box>
+    <Box sx={{ mb: 3 }}><Text sx={{ display: 'block', fontWeight: 600, mb: 2 }}>Купить сейчас: {immediate.length} · <BulkPrice offers={immediate} /></Text><Text sx={{ display: 'block' }}>Снайпы: {delayed.length} · <BulkPrice offers={delayed} /></Text><Text sx={{ display: 'block', mt: 2, color: 'fg.muted' }}>Баланс на момент открытия может измениться; покупка снайпом не гарантирована.</Text></Box>
     {error && <Flash variant="danger" sx={{ mb: 3 }}>{error}</Flash>}
     {terminal ? <>
       {busy != null && !results.length && <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 2, py: 3 }}><Spinner size="small" /><Text>Покупаем выбранные лоты…</Text></Box>}
-      {!!results.length && <Flash variant={results.every(r => r.ok) ? 'success' : 'warning'} sx={{ mb: 3 }}>Куплено {results.filter(r => r.ok).length} из {offers.length}</Flash>}
+      {!!results.length && <Flash variant={results.every(r => r.ok) ? 'success' : 'warning'} sx={{ mb: 3 }}>Выполнено {results.filter(r => r.ok).length} из {offers.length}</Flash>}
       <Scrollable style={{ maxHeight: '42vh' }}>
         {results.map(r => <Box key={r.offer_id} sx={{ py: 2, borderBottom: '1px solid', borderColor: 'border.muted' }}>
-          <Text sx={{ fontWeight: 600 }}>Лот #{r.offer_id}: </Text><Text sx={{ color: r.ok ? 'success.fg' : r.skipped ? 'fg.muted' : 'danger.fg' }}>{r.ok ? 'Куплен' : r.error || 'Ошибка'}</Text>
+          <Text sx={{ fontWeight: 600 }}>Лот #{r.offer_id}: </Text><Text sx={{ color: r.ok ? 'success.fg' : r.skipped ? 'fg.muted' : 'danger.fg' }}>{r.ok ? (r.scheduled ? 'Снайп назначен' : 'Куплен') : r.error || 'Ошибка'}</Text>
         </Box>)}
       </Scrollable>
     </> : loadError ? <Flash variant="danger">{loadError}<Button sx={{ ml: 2 }} onClick={onClose}>Закрыть</Button></Flash>
