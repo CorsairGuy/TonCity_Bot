@@ -319,6 +319,15 @@ module.exports=function(app,ctx){
     }catch(e){res.status(500).json({ok:false,error:e.message});}
   });
 
+  // Массовая покупка одного выбранного набора с одного аккаунта; повтор HTTP не повторяет POST.
+  let bulkBuyer;
+  app.post('/api/market/buy-selected',async(req,res)=>{
+    try{
+      if(!bulkBuyer)bulkBuyer=require('../lib/marketBulkBuy').createBuyer({db:require('../../db/index'),makeApiForAccount,marketAccess,opRegistry});
+      res.json(await bulkBuyer(req.body));
+    }catch(e){res.status(400).json({ok:false,error:e.message});}
+  });
+
   // ── Аукцион: ставка (payload из бандла: {auction_id, amount, anonymous}) ──────
   app.post('/api/market/auction/bid',async(req,res)=>{
     try{
