@@ -758,7 +758,8 @@ export function DemolishPanel({ tiles, lossPerHour, popLoss, income, disabled, o
 // бот сам отправит её, когда здание дорастёт и освободится от стройки.
 export interface ReconCell { x: number; y: number; level: number; req: number; building: boolean; ready: boolean; queued: boolean; planned: boolean; target?: number; comp?: number | null; gain?: number | null; nextBonusLevel?: number }
 export interface ReconGroup { id: string; name: string; comp: number | null; gain: number | null; cells: ReconCell[] }
-export function ReconstructPanel({ groups, components, disabled, onToggle, onLevel, summary = true }: { groups: ReconGroup[]; components: number; disabled: boolean; onToggle: (x: number, y: number) => void; onLevel: (x: number, y: number, level: number) => void; summary?: boolean }) {
+export function ReconstructPanel({ groups, components, disabled, onToggle, onLevel, onLevels, summary = true }: { groups: ReconGroup[]; components: number; disabled: boolean; onToggle: (x: number, y: number) => void; onLevel: (x: number, y: number, level: number) => void; onLevels: (targets: { x: number; y: number; target_level: number }[]) => void; summary?: boolean }) {
+  const [steps, setSteps] = useState(0);
   const cells = groups.flatMap(g => g.cells.map(c => ({ ...c, g, comp: c.comp ?? g.comp, gain: c.gain ?? g.gain })));
   const ready = cells.filter(c => c.ready).length;
   const queued = cells.filter(c => c.queued);
@@ -779,7 +780,17 @@ export function ReconstructPanel({ groups, components, disabled, onToggle, onLev
         <SumLine left={queued.length ? <>отмечено {queued.length}: <Glyph tag="component" v={`−${spend}`} /> <Glyph tag="masterplan" v={`+${gain}`} /></> : 'отметьте готовые здания'}
           right={cells.some(c => c.planned) ? `в плане ${cells.filter(c => c.planned).length}` : undefined} />
       </Summary>}
-      {picked.length > 0 && <Text sx={{ fontSize: 0, color: "fg.muted" }}>Однократная реконструкция после достижения выбранного уровня. Награда растёт каждые 2 уровня.</Text>}
+      {picked.length > 0 && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Text sx={{ fontSize: 0, color: 'fg.muted' }}>Однократная реконструкция после достижения выбранного уровня. Награда растёт каждые 2 уровня.</Text>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+          <Text sx={{ fontSize: 1 }}>Дополнительные ступени</Text>
+          <IconButton icon={DashIcon} aria-label="Уменьшить число дополнительных ступеней" disabled={disabled || steps === 0} onClick={() => setSteps(v => Math.max(0, v - 1))} />
+          <Text aria-label="Число дополнительных ступеней">{steps}</Text>
+          <IconButton icon={PlusIcon} aria-label="Увеличить число дополнительных ступеней" disabled={disabled || steps >= 1000} onClick={() => setSteps(v => Math.min(1000, v + 1))} />
+          <Button disabled={disabled} onClick={() => onLevels(picked.map(c => ({ x: c.x, y: c.y, target_level: c.req + 2 * steps })))}>Применить к выбранным ({picked.length})</Button>
+        </Box>
+        <Text sx={{ fontSize: 0, color: 'fg.muted' }}>Уровень для каждого здания: требуемый + {2 * steps}. Если уровень уже достигнут, бот выполнит реконструкцию после окончания стройки.</Text>
+      </Box>}
       {<MapPanelWindow count={picked.length}>{i => {
         const c = picked[i];
         const target = c.target ?? Math.max(c.req, c.req + Math.ceil(Math.max(0, c.level - c.req) / 2) * 2);

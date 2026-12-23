@@ -952,7 +952,7 @@ export function CityWorld() {
     return { focusable: rest.length > 0 && !runAll && !st.executing, height: rows * 60 + (rest.length ? 2 : 1) * 28 - 8, content: <Box key={r.account} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Caption right={mode === 'reconstruct' ? res?.components ?? '' : res?.masterplans ?? ''}>{r.account}</Caption>
       {mode === 'reconstruct'
-        ? <ReconstructPanel summary={false} groups={st.recon.groups} components={st.recon.components} disabled={!!runAll || st.executing} onToggle={st.onPick} onLevel={st.onReconLevel} />
+        ? <ReconstructPanel summary={false} groups={st.recon.groups} components={st.recon.components} disabled={!!runAll || st.executing} onToggle={st.onPick} onLevel={st.onReconLevel} onLevels={st.onReconLevels} />
         : <RenovatePanel summary={false} masterplans={st.renov.masterplans} items={st.renov.items} disabled={!!runAll || st.executing} onToggle={st.onPick} />}
       <PendingList caption={r.account} rows={rest} labelFor={labelFor} disabled={!!runAll || st.executing} onRemove={st.removePending} right={rest.length} />
     </Box> };

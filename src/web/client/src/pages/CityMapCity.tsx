@@ -382,6 +382,7 @@ export interface CityMapState {
   // ручная очередь для сводки всех городов: цены, правка черновика и сохранение без своей панели
   recon: { groups: ReconGroup[]; components: number };
   onReconLevel: (x: number, y: number, level: number) => void;
+  onReconLevels: (targets: { x: number; y: number; target_level: number }[]) => void;
   renov: { masterplans: number; items: RenovItem[] };
   queuePrices: (number | null)[];
   queueDirty: boolean;
@@ -856,6 +857,15 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     saveReconstructPlanNow([...plan.filter(p => p.x !== x || p.y !== y), { x, y, target_level: level }]);
   };
   const stableReconLevel = useCallback((x: number, y: number, level: number) => reconLevelRef.current(x, y, level), []);
+  const reconLevelsRef = useRef<(targets: { x: number; y: number; target_level: number }[]) => void>(() => {});
+  reconLevelsRef.current = targets => {
+    if (!targets.length) return;
+    const keys = new Set(targets.map(t => `${t.x},${t.y}`));
+    const plan = reconPendingRef.current?.next ?? reconstructPlan;
+    saveReconstructPlanNow([...plan.filter(p => !keys.has(`${p.x},${p.y}`)), ...targets]);
+    setQueue(prev => prev.filter(a => a.kind !== 'reconstruct' || !keys.has(`${a.x},${a.y}`)));
+  };
+  const stableReconLevels = useCallback((targets: { x: number; y: number; target_level: number }[]) => reconLevelsRef.current(targets), []);
 
 
   const loadBoosters = useCallback(() => {
@@ -1200,7 +1210,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     onMapRef.current?.({
       account, district, buildings: displayBuildings, unlockedSections, mode: !executing ? mode : 'view', validSet, pickedSet, targets, queue: manualQueue,
       focusSet: mode === 'upgrade' ? planFocus : null, onPick: stablePick, onUnlockCell: stableUnlock, draft: draft || executing, dots: dotsKey ? JSON.parse(dotsKey) : {},
-      fills: deferFills, pending: JSON.parse(pendingKey), demolish: JSON.parse(demolishKey), recon: JSON.parse(reconKey), onReconLevel: stableReconLevel, renov: JSON.parse(renovKey), balance, buildCriteria, buildBlock, buildMult: buildCostMultiplier, moving: !!moveFrom, executing,
+      fills: deferFills, pending: JSON.parse(pendingKey), demolish: JSON.parse(demolishKey), recon: JSON.parse(reconKey), onReconLevel: stableReconLevel, onReconLevels: stableReconLevels, renov: JSON.parse(renovKey), balance, buildCriteria, buildBlock, buildMult: buildCostMultiplier, moving: !!moveFrom, executing,
       run: stableRun, removePending: stableRemove, cancelPending: stableCancel, cancelMove: stableCancelMove,
       queuePrices: JSON.parse(queuePricesKey), queueDirty: queueDirtyNow, editQueue: stableEditQueue, saveQueue: stableSaveQueue, resetQueue: stableResetQueue,
     });
@@ -1355,7 +1365,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
 
       {mode === 'reconstruct' && (
         <>
-          <ReconstructPanel groups={reconGroups} components={components} disabled={executing} onToggle={toggleReconstruct} onLevel={stableReconLevel} />
+          <ReconstructPanel groups={reconGroups} components={components} disabled={executing} onToggle={toggleReconstruct} onLevel={stableReconLevel} onLevels={stableReconLevels} />
           <PendingList labelFor={labelFor} rows={pendingRows.filter(r => r.kind !== 'reconstruct')} disabled={executing} onRemove={removeQueued} />
         </>
       )}
