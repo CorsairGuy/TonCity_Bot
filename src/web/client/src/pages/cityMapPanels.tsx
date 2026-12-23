@@ -270,11 +270,11 @@ function MarqueeTitle({ children }: { children: ReactNode }) {
     </Text>
   );
 }
-export function Row({ lead, title, sub, trail, fill, bg = 'canvas.subtle', onClick, chevron, sx, children }: {
-  lead?: ReactNode; title: ReactNode; sub?: ReactNode; trail?: ReactNode; fill?: string; bg?: string; onClick?: () => void; chevron?: boolean; sx?: object; children?: ReactNode;
+export function Row({ lead, title, sub, trail, fill, bg = 'canvas.subtle', onClick, chevron, sx, children, tabIndex }: {
+  tabIndex?: number; lead?: ReactNode; title: ReactNode; sub?: ReactNode; trail?: ReactNode; fill?: string; bg?: string; onClick?: () => void; chevron?: boolean; sx?: object; children?: ReactNode;
 }) {
   return (
-    <Box sx={{ borderRadius: '12px', bg, display: 'flex', flexDirection: 'column', ...sx }}>
+    <Box tabIndex={tabIndex} sx={{ borderRadius: '12px', bg, display: 'flex', flexDirection: 'column', ...sx }}>
       <Box onClick={onClick} data-mq-host=""
         sx={{ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0, p: 2, pr: chevron ? 3 : 2, borderRadius: '12px', backgroundImage: fill, cursor: onClick ? 'pointer' : undefined }}>
         {lead}
@@ -788,10 +788,10 @@ export function ReconstructPanel({ groups, components, disabled, onToggle, onLev
         // компонентов хватает по порядку списка: отмеченные к выполнению тратят первыми
         const short = shortages[i];
         return (
-          <Row key={`${c.x},${c.y}`} lead={<Thumb id={c.g.id} size={36} bg="canvas.default" />} title={c.g.name}
+          <Row key={`${c.x},${c.y}`} tabIndex={0} sx={{ "& .recon-level-controls": { display: "none" }, "&:hover .recon-level-controls, &:focus-within .recon-level-controls": { display: "flex" }, "@media (hover: none)": { "& .recon-level-controls": { display: "flex" } } }} lead={<Thumb id={c.g.id} size={36} bg="canvas.default" />} title={c.g.name}
             sub={`${c.queued ? `ур. ${c.level}` : `ур. ${c.level} из ${target}`} · ${c.x},${c.y} · +${c.gain ?? "?"} МП${c.nextBonusLevel != null ? ` · следующий бонус ур. ${c.nextBonusLevel}` : ""}`}
             fill={c.queued ? fillOf([[FILL_RENOVATE, 100]]) : fillOf([[FILL_DONE, ca], [FILL_WIP, cb - ca]])}
-            trail={<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><IconButton icon={DashIcon} aria-label={`Уменьшить уровень реконструкции ${c.x},${c.y}`} disabled={disabled || target <= c.req} onClick={() => onLevel(c.x, c.y, Math.max(c.req, target - 2))} /><Text>{target}</Text><IconButton icon={PlusIcon} aria-label={`Увеличить уровень реконструкции ${c.x},${c.y}`} disabled={disabled} onClick={() => onLevel(c.x, c.y, target + 2)} />{c.comp != null && <ItemCard tag="component" count={c.comp} short={short} />}</Box>} />
+            trail={<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><Box className="recon-level-controls" sx={{ alignItems: "center", gap: 1 }}><IconButton icon={DashIcon} aria-label={`Уменьшить уровень реконструкции ${c.x},${c.y}`} disabled={disabled || target <= c.req} onClick={() => onLevel(c.x, c.y, Math.max(c.req, target - 2))} /><Text>{target}</Text><IconButton icon={PlusIcon} aria-label={`Увеличить уровень реконструкции ${c.x},${c.y}`} disabled={disabled} onClick={() => onLevel(c.x, c.y, target + 2)} /></Box>{c.comp != null && <ItemCard tag="component" count={c.comp} short={short} />}</Box>} />
         );
       }}</MapPanelWindow>}
     </>
