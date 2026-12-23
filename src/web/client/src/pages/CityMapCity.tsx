@@ -336,7 +336,7 @@ export interface CityMapCityProps {
   panelActions?: ReactNode;            // кнопки общей страницы в шапке сайдбара
   hidden?: boolean;                    // город не текущий: панели нет, но черновик и превью на карте живут
   // выбранное здание для стройки и уровень кисти — общие для всех городов общей карты
-  tool?: { buildFamily: string; setBuildFamily: (v: string) => void; addLevel: string; setAddLevel: (v: string) => void };
+  tool?: { buildFamily: string; setBuildFamily: (v: string) => void; addLevel: string; setAddLevel: (v: string) => void; reconStep: number; setReconStep: (v: number) => void };
 }
 
 export interface RunResult { ok: number; fail: number; deferred: number; error?: string }
@@ -382,7 +382,7 @@ export interface CityMapState {
   // ручная очередь для сводки всех городов: цены, правка черновика и сохранение без своей панели
   recon: { groups: ReconGroup[]; components: number };
   onReconLevel: (x: number, y: number, level: number) => void;
-  onReconLevels: (targets: { x: number; y: number; target_level: number }[]) => void;
+  reconDirty: boolean; saveRecon: () => Promise<boolean>; resetRecon: () => void;
   renov: { masterplans: number; items: RenovItem[] };
   queuePrices: (number | null)[];
   queueDirty: boolean;
@@ -420,6 +420,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   const savedQueueRef = useRef(savedManualQueue); savedQueueRef.current = savedManualQueue;
   const queueEventRef = useRef<CityStrategyQueueItem[] | null>(null);
   const [reconstructPlan, setReconstructPlan] = useState<CityStrategyQueueItem[]>([]);
+  const [savedReconstructPlan, setSavedReconstructPlan] = useState<CityStrategyQueueItem[]>([]);
   const [planHover, setPlanHover] = useState<string[] | null>(null); // "x_y" клеток под курсором в «Плане»
   const planFocus = useMemo(() => planHover ? new Set(planHover) : null, [planHover]);
   // клетки плана ("x,y"), помеченные к удалению — уходят из целей только при «Сохранить»
@@ -521,6 +522,9 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   // ── переходное состояние выбора (само действие ещё не добавлено в очередь) ──
   const [ownAddLevel, setOwnAddLevel] = useState('20');
   const [ownBuildFamily, setOwnBuildFamily] = useState('');
+  const [ownReconStep, setOwnReconStep] = useState(1);
+  const reconStep = props.tool?.reconStep ?? ownReconStep;
+  const setReconStep = props.tool?.setReconStep ?? setOwnReconStep;
   const addLevel = props.tool?.addLevel ?? ownAddLevel;
   const setAddLevel = props.tool?.setAddLevel ?? setOwnAddLevel;
   const buildFamily = props.tool?.buildFamily ?? ownBuildFamily;
@@ -561,7 +565,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
       if (c.ok) setRows(prev => c.rows.map(row => ({ ...row, unlockedSections: mergeUnlockedSections((prev as CityRow[]).find(old => old.account === row.account)?.unlockedSections, row.unlockedSections) })));
       else setLoadErr((c as { error?: string }).error || 'снимок города не загрузился');
       if (b.ok) { setBuildingsCatalog(b.buildings); setStatisticsFallback(b.statistics_fallback ?? []); }
-      if (t.ok) { setTargets(t.targets); setSavedTargets(t.targets); setPlanRemoved(new Set()); const freshQueue = queueEventRef.current ?? t.queue ?? []; setManualQueue(freshQueue); setSavedManualQueue(freshQueue); setReconstructPlan(t.reconstructPlan ?? []); setBuildPlan(t.buildPlan ?? []); }
+      if (t.ok) { setTargets(t.targets); setSavedTargets(t.targets); setPlanRemoved(new Set()); const freshQueue = queueEventRef.current ?? t.queue ?? []; setManualQueue(freshQueue); setSavedManualQueue(freshQueue); setReconstructPlan(t.reconstructPlan ?? []); setSavedReconstructPlan(t.reconstructPlan ?? []); setBuildPlan(t.buildPlan ?? []); }
       setCoordsSet(new Set((co.coords ?? []).map((cc: any) => `${cc.x}_${cc.y}`)));
       const accRow = accs.ok ? accs.accounts.find(a => a.name === account) : undefined;
       setBalance(accRow?.balance ?? 0);
@@ -815,57 +819,25 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   }, [account, sections, unlockingSection, refreshMap, showFlash, ask, currentStats.population, unlockedSections, keys, balance, walletRest.crystals]);
 
   const removeQueued = (id: number) => setQueue(prev => prev.filter(a => a.id !== id));
-  // Реконструкция одним кликом: клетка в плане — убрать из плана; уже отмечена сейчас — снять отметку;
-  // готова (уровень набран, стройки нет) — отметить к выполнению кнопкой внизу; иначе — в план,
-  // бот сам отправит её, когда здание дорастёт (modules/progress.js runPendingReconstructions).
-  // План сохраняется сразу, без отдельной кнопки.
-  // Кисть (выделение прямоугольником) зовёт onPick для каждой клетки подряд в одном обработчике:
-  // раньше каждый вызов брал устаревший reconstructPlan из замыкания и слал свой POST — параллельные
-  // транзакции replaceAll сталкивались на UNIQUE(account,x,y) и падали с ошибкой, а в плане оставалась
-  // только последняя клетка. Теперь клики копятся в reconPendingRef и уходят одним запросом, а
-  // сохранения идут строго по очереди.
-  const reconPendingRef = useRef<{ base: CityStrategyQueueItem[]; next: CityStrategyQueueItem[] } | null>(null);
-  const reconSaveChainRef = useRef<Promise<void>>(Promise.resolve());
-  const saveReconstructPlanNow = (next: CityStrategyQueueItem[]) => {
-    const pend = reconPendingRef.current;
-    if (pend) { pend.next = next; setReconstructPlan(next); return; }
-    reconPendingRef.current = { base: reconstructPlan, next };
-    setReconstructPlan(next);
-    reconSaveChainRef.current = reconSaveChainRef.current.then(async () => {
-      const batch = reconPendingRef.current;
-      reconPendingRef.current = null;
-      if (!batch) return;
-      try {
-        const r = await api.saveReconstructPlan(account, batch.next);
-        if (!r.ok) { showFlash(r.error ?? 'Ошибка', false); setReconstructPlan(batch.base); }
-      } catch (e) { showFlash(String(e), false); setReconstructPlan(batch.base); }
-    });
-  };
+  // Кисть реконструкции меняет только черновик; групповой мазок использует актуальное состояние.
   const toggleReconstruct = (x: number, y: number) => {
-    const plan = reconPendingRef.current?.next ?? reconstructPlan;
-    if (plan.some(p => p.x === x && p.y === y)) { saveReconstructPlanNow(plan.filter(p => !(p.x === x && p.y === y))); return; }
-    const q = queue.find(a => a.kind === 'reconstruct' && a.x === x && a.y === y);
-    if (q) { setQueue(prev => prev.filter(a => a.id !== q.id)); return; }
-    if (reconstructableSet.has(`${x}_${y}`)) setQueue(prev => [...prev, { id: nextIdRef.current++, kind: 'reconstruct', x, y }]);
-    else saveReconstructPlanNow([...plan, { x, y }]);
+    const b = owned.find(item => item.x === x && item.y === y);
+    const info = b && buildingParamMap.get(b.id);
+    if (!info?.is_reconstructible || info.required_lvl == null) return;
+    const required = info.required_lvl;
+    const target_level = required + 2 * (Math.max(1, Math.floor(reconStep)) - 1);
+    setReconstructPlan(plan => {
+      const old = plan.find(p => p.x === x && p.y === y);
+      if (old && (old.target_level ?? required) === target_level) return plan.filter(p => p.x !== x || p.y !== y);
+      return [...plan.filter(p => p.x !== x || p.y !== y), { x, y, target_level }];
+    });
   };
   toggleReconRef.current = toggleReconstruct;
   const reconLevelRef = useRef<(x: number, y: number, level: number) => void>(() => {});
   reconLevelRef.current = (x, y, level) => {
-    setQueue(prev => prev.filter(a => !(a.kind === 'reconstruct' && a.x === x && a.y === y)));
-    const plan = reconPendingRef.current?.next ?? reconstructPlan;
-    saveReconstructPlanNow([...plan.filter(p => p.x !== x || p.y !== y), { x, y, target_level: level }]);
+    setReconstructPlan(plan => [...plan.filter(p => p.x !== x || p.y !== y), { x, y, target_level: level }]);
   };
   const stableReconLevel = useCallback((x: number, y: number, level: number) => reconLevelRef.current(x, y, level), []);
-  const reconLevelsRef = useRef<(targets: { x: number; y: number; target_level: number }[]) => void>(() => {});
-  reconLevelsRef.current = targets => {
-    if (!targets.length) return;
-    const keys = new Set(targets.map(t => `${t.x},${t.y}`));
-    const plan = reconPendingRef.current?.next ?? reconstructPlan;
-    saveReconstructPlanNow([...plan.filter(p => !keys.has(`${p.x},${p.y}`)), ...targets]);
-    setQueue(prev => prev.filter(a => a.kind !== 'reconstruct' || !keys.has(`${a.x},${a.y}`)));
-  };
-  const stableReconLevels = useCallback((targets: { x: number; y: number; target_level: number }[]) => reconLevelsRef.current(targets), []);
 
 
   const loadBoosters = useCallback(() => {
@@ -1008,7 +980,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     refreshMap(); loadResources();
     // перемещение переносит координату цели улучшения вместе со зданием (см. cityStrategy.js) —
     // подтягиваем свежий список целей, чтобы бейдж "цур→цель" не остался на старой клетке
-    api.cityStrategy(account).then(t => { if (t.ok) { setTargets(t.targets); setSavedTargets(t.targets); setManualQueue(t.queue ?? []); setSavedManualQueue(t.queue ?? []); setReconstructPlan(t.reconstructPlan ?? []); setBuildPlan(t.buildPlan ?? []); } });
+    api.cityStrategy(account).then(t => { if (t.ok) { setTargets(t.targets); setSavedTargets(t.targets); setManualQueue(t.queue ?? []); setSavedManualQueue(t.queue ?? []); setReconstructPlan(t.reconstructPlan ?? []); setSavedReconstructPlan(t.reconstructPlan ?? []); setBuildPlan(t.buildPlan ?? []); } });
     return { ok, fail, deferred, error };
   };
   const removeDeferred = async (x: number, y: number) => {
@@ -1194,13 +1166,29 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   const stableSaveQueue = useCallback(() => saveQueueRef.current(), []);
   const stableResetQueue = useCallback(() => setManualQueue(savedQueueRef.current), []);
   const queueDirtyNow = cellsKeyOf(manualQueue) !== cellsKeyOf(savedManualQueue);
+  const reconDirtyNow = JSON.stringify(reconstructPlan) !== JSON.stringify(savedReconstructPlan);
+  const saveReconRef = useRef(async () => false);
+  saveReconRef.current = async () => {
+    const snapshot = reconstructPlan;
+    try {
+      const r = await api.saveReconstructPlan(account, snapshot);
+      if (!r.ok) { showFlash(r.error ?? 'Ошибка сохранения реконструкций', false); return false; }
+      setSavedReconstructPlan(snapshot);
+      const keys = new Set(snapshot.map(p => `${p.x},${p.y}`));
+      setQueue(prev => prev.filter(a => a.kind !== 'reconstruct' || !keys.has(`${a.x},${a.y}`)));
+      return true;
+    } catch (e) { showFlash(String(e), false); return false; }
+  };
+  const stableSaveRecon = useCallback(() => saveReconRef.current(), []);
+  const resetReconRef = useRef(() => {}); resetReconRef.current = () => setReconstructPlan(savedReconstructPlan);
+  const stableResetRecon = useCallback(() => resetReconRef.current(), []);
   const queuePricesKey = JSON.stringify(manualQueuePrices);
   const demolishKey = JSON.stringify({ tiles: demolishTiles, loss: demolish.loss, pop: demolish.pop, income: currentStats.profitFinal });
   const reconKey = JSON.stringify({ groups: reconGroups, components }), renovKey = JSON.stringify({ masterplans, items: renovateItems });
   const pendingKey = JSON.stringify(pendingRows.map(r => ({ ...r, price: pendingBuildPrices.get(r.id), over: overBudget.has(r.id) })));
   const stableUnlock = useCallback((id: string) => { void unlockRef.current(id); }, []);
   const cellsKey = (a: { x: number; y: number; target_level?: number }[]) => a.map(v => `${v.x},${v.y},${v.target_level ?? ''}`).join(';');
-  const draft = queue.length > 0 || !!moveFrom || planRemoved.size > 0 || cellsKey(targets) !== cellsKey(savedTargets) || cellsKey(manualQueue) !== cellsKey(savedManualQueue)
+  const draft = reconDirtyNow || queue.length > 0 || !!moveFrom || planRemoved.size > 0 || cellsKey(targets) !== cellsKey(savedTargets) || cellsKey(manualQueue) !== cellsKey(savedManualQueue)
     || boosterQueue.map(b => b.name).join() !== boosterQueueSaved.map(b => b.name).join();
   const onMapRef = useRef(props.onMap); onMapRef.current = props.onMap;
   const dotsKey = JSON.stringify(dots);
@@ -1210,11 +1198,11 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     onMapRef.current?.({
       account, district, buildings: displayBuildings, unlockedSections, mode: !executing ? mode : 'view', validSet, pickedSet, targets, queue: manualQueue,
       focusSet: mode === 'upgrade' ? planFocus : null, onPick: stablePick, onUnlockCell: stableUnlock, draft: draft || executing, dots: dotsKey ? JSON.parse(dotsKey) : {},
-      fills: deferFills, pending: JSON.parse(pendingKey), demolish: JSON.parse(demolishKey), recon: JSON.parse(reconKey), onReconLevel: stableReconLevel, onReconLevels: stableReconLevels, renov: JSON.parse(renovKey), balance, buildCriteria, buildBlock, buildMult: buildCostMultiplier, moving: !!moveFrom, executing,
+      fills: deferFills, pending: JSON.parse(pendingKey), demolish: JSON.parse(demolishKey), recon: JSON.parse(reconKey), onReconLevel: stableReconLevel, reconDirty: reconDirtyNow, saveRecon: stableSaveRecon, resetRecon: stableResetRecon, renov: JSON.parse(renovKey), balance, buildCriteria, buildBlock, buildMult: buildCostMultiplier, moving: !!moveFrom, executing,
       run: stableRun, removePending: stableRemove, cancelPending: stableCancel, cancelMove: stableCancelMove,
       queuePrices: JSON.parse(queuePricesKey), queueDirty: queueDirtyNow, editQueue: stableEditQueue, saveQueue: stableSaveQueue, resetQueue: stableResetQueue,
     });
-  }, [loading, account, district, displayBuildings, unlockedSections, executing, mode, validSet, pickedSet, targets, manualQueue, planFocus, stablePick, stableUnlock, draft, dotsKey, deferFills, pendingKey, demolishKey, reconKey, renovKey, balance, moveFrom, queuePricesKey, queueDirtyNow, buildCriteria, buildBlock, buildCostMultiplier]);
+  }, [loading, account, district, displayBuildings, unlockedSections, executing, mode, validSet, pickedSet, targets, manualQueue, planFocus, stablePick, stableUnlock, draft, dotsKey, deferFills, pendingKey, demolishKey, reconKey, renovKey, balance, moveFrom, queuePricesKey, queueDirtyNow, reconDirtyNow, buildCriteria, buildBlock, buildCostMultiplier]);
 
   if (props.hidden) return null;
   // во встроенном виде шапку и спиннер на время загрузки рисуют «Города» — свой лоадер не нужен
@@ -1258,6 +1246,11 @@ export function CityMapCity(props: CityMapCityProps = {}) {
         <PlanSaveButton count={targets.filter(t => !planRemoved.has(`${t.x},${t.y}`)).length} busy={busy} onClick={saveTargets} />
         <CancelButton disabled={busy} onClick={() => { setTargets(savedTargets); setPlanRemoved(new Set()); }} />
       </> : undefined)
+    : mode === 'reconstruct'
+      ? (reconDirtyNow ? <>
+          <PlanSaveButton count={reconstructPlan.length} busy={busy} onClick={() => { setBusy(true); void stableSaveRecon().finally(() => setBusy(false)); }} />
+          <CancelButton disabled={busy} onClick={stableResetRecon} />
+        </> : undefined)
     : mode === 'queue'
       ? (queueDirty ? <>
           <FooterButton label="Сохранить" icon={CheckIcon} count={manualQueue.length} busy={busy} onClick={saveManualQueue} />
@@ -1365,7 +1358,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
 
       {mode === 'reconstruct' && (
         <>
-          <ReconstructPanel groups={reconGroups} components={components} disabled={executing} onToggle={toggleReconstruct} onLevel={stableReconLevel} onLevels={stableReconLevels} />
+          <ReconstructPanel groups={reconGroups} components={components} disabled={executing} onToggle={toggleReconstruct} onLevel={stableReconLevel} />
           <PendingList labelFor={labelFor} rows={pendingRows.filter(r => r.kind !== 'reconstruct')} disabled={executing} onRemove={removeQueued} />
         </>
       )}
@@ -1387,14 +1380,14 @@ export function CityMapCity(props: CityMapCityProps = {}) {
       {mode === 'skip' && <Empty>—</Empty>}
     </PanelShell>
   );
-  const brush = <MapBrushLevel value={Math.max(1, Math.floor(Number(addLevel)) || 1)} onChange={v => setAddLevel(String(v))} />;
+  const brush = mode === 'reconstruct' ? <MapBrushLevel reconstruction value={reconStep} onChange={setReconStep} /> : <MapBrushLevel value={Math.max(1, Math.floor(Number(addLevel)) || 1)} onChange={v => setAddLevel(String(v))} />;
   // на общей карте всех городов (pages/CityWorld.tsx) у города нет своей страницы: шапка, сайдбар и плашка
   // кисти встают в места общей страницы, а карта — общая
   if (props.slots) return <>
     {props.slots.head && createPortal(<>{headRow}{flashEl}</>, props.slots.head)}
     {/* «Строительство»: список зданий один на все города — сайдбар рисуют «Города» */}
     {props.slots.side && mode !== 'build' && createPortal(sidePanel, props.slots.side)}
-    {props.slots.dock && mode === 'upgrade' && createPortal(brush, props.slots.dock)}
+    {props.slots.dock && (mode === 'upgrade' || mode === 'reconstruct') && createPortal(brush, props.slots.dock)}
   </>;
 
   return (
@@ -1443,7 +1436,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
             '@media (max-width: 768px)': { display: 'flex', flexDirection: 'column-reverse', alignItems: 'center', gap: 2 },
           }}>
             <Box sx={{ gridColumn: 2, minWidth: 0, maxWidth: '100%', display: 'flex' }}><MapPalette mode={panelMode} onSelect={switchMode} dots={dots} /></Box>
-            {mode === 'upgrade' && <Box sx={{ gridColumn: 3, justifySelf: 'start' }}>{brush}</Box>}
+            {(mode === 'upgrade' || mode === 'reconstruct') && <Box sx={{ gridColumn: 3, justifySelf: 'start' }}>{brush}</Box>}
           </Box>
         </Box>
       </Box>
