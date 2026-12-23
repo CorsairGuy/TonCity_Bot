@@ -679,7 +679,7 @@ export function MarketLots() {
           data={offers}
           columns={[
             {
-              id: 'selection', width: '30px',
+              id: 'selection',
               header: () => <Checkbox aria-label="Выбрать доступные лоты на странице" checked={!!availableHere.length && selectedHere === availableHere.length} indeterminate={selectedHere > 0 && selectedHere < availableHere.length} disabled={loading || !!bulkOpen || !availableHere.length} onChange={e => togglePage(e.target.checked)} />,
               renderCell: o => {
                 const reason = bulkUnavailable(o);
