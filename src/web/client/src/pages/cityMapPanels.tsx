@@ -756,9 +756,10 @@ export function DemolishPanel({ tiles, lossPerHour, popLoss, income, disabled, o
 // ── Реконструкция: группы по типу здания, внутри полосы уровней до нужного ──
 // Клетка готова — клик отмечает реконструкцию сейчас (кнопка «Выполнить»), не готова — ставит в план:
 // бот сам отправит её, когда здание дорастёт и освободится от стройки.
-export interface ReconCell { x: number; y: number; level: number; req: number; building: boolean; ready: boolean; queued: boolean; planned: boolean; comp?: number | null; gain?: number | null; nextBonusLevel?: number }
+export interface ReconCell { x: number; y: number; level: number; req: number; building: boolean; ready: boolean; queued: boolean; planned: boolean; target?: number; comp?: number | null; gain?: number | null; nextBonusLevel?: number }
 export interface ReconGroup { id: string; name: string; comp: number | null; gain: number | null; cells: ReconCell[] }
-export function ReconstructPanel({ groups, components, disabled, onToggle, summary = true }: { groups: ReconGroup[]; components: number; disabled: boolean; onToggle: (x: number, y: number) => void; summary?: boolean }) {
+export function ReconstructPanel({ groups, components, disabled, onToggle, onLevel, onLevels, summary = true }: { groups: ReconGroup[]; components: number; disabled: boolean; onToggle: (x: number, y: number) => void; onLevel: (x: number, y: number, level: number) => void; onLevels: (targets: { x: number; y: number; target_level: number }[]) => void; summary?: boolean }) {
+  const [steps, setSteps] = useState(0);
   const cells = groups.flatMap(g => g.cells.map(c => ({ ...c, g, comp: c.comp ?? g.comp, gain: c.gain ?? g.gain })));
   const ready = cells.filter(c => c.ready).length;
   const queued = cells.filter(c => c.queued);
@@ -779,17 +780,29 @@ export function ReconstructPanel({ groups, components, disabled, onToggle, summa
         <SumLine left={queued.length ? <>отмечено {queued.length}: <Glyph tag="component" v={`−${spend}`} /> <Glyph tag="masterplan" v={`+${gain}`} /></> : 'отметьте готовые здания'}
           right={cells.some(c => c.planned) ? `в плане ${cells.filter(c => c.planned).length}` : undefined} />
       </Summary>}
+      {picked.length > 0 && <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <Text sx={{ fontSize: 0, color: 'fg.muted' }}>Однократная реконструкция после достижения выбранного уровня. Награда растёт каждые 2 уровня.</Text>
+        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2 }}>
+          <Text sx={{ fontSize: 1 }}>Дополнительные ступени</Text>
+          <IconButton icon={DashIcon} aria-label="Уменьшить число дополнительных ступеней" disabled={disabled || steps === 0} onClick={() => setSteps(v => Math.max(0, v - 1))} />
+          <Text aria-label="Число дополнительных ступеней">{steps}</Text>
+          <IconButton icon={PlusIcon} aria-label="Увеличить число дополнительных ступеней" disabled={disabled || steps >= 1000} onClick={() => setSteps(v => Math.min(1000, v + 1))} />
+          <Button disabled={disabled} onClick={() => onLevels(picked.map(c => ({ x: c.x, y: c.y, target_level: c.req + 2 * steps })))}>Применить к выбранным ({picked.length})</Button>
+        </Box>
+        <Text sx={{ fontSize: 0, color: 'fg.muted' }}>Уровень для каждого здания: требуемый + {2 * steps}. Если уровень уже достигнут, бот выполнит реконструкцию после окончания стройки.</Text>
+      </Box>}
       {<MapPanelWindow count={picked.length}>{i => {
         const c = picked[i];
-        const span = Math.max(1, c.req - 1), done = Math.max(0, Math.min(c.level, c.req) - 1);
+        const target = c.target ?? Math.max(c.req, c.req + Math.ceil(Math.max(0, c.level - c.req) / 2) * 2);
+        const span = Math.max(1, target - 1), done = Math.max(0, Math.min(c.level, target) - 1);
         const ca = pctOf(done, span), cb = pctOf(done + (c.building && c.level < c.req ? 1 : 0), span);
         // компонентов хватает по порядку списка: отмеченные к выполнению тратят первыми
         const short = shortages[i];
         return (
           <Row key={`${c.x},${c.y}`} lead={<Thumb id={c.g.id} size={36} bg="canvas.default" />} title={c.g.name}
-            sub={`${c.queued ? `ур. ${c.level}` : `ур. ${c.level} из ${c.req}`} · ${c.x},${c.y} · +${c.gain ?? "?"} МП${c.nextBonusLevel != null ? ` · следующий бонус ур. ${c.nextBonusLevel}` : ""}`}
+            sub={`${c.queued ? `ур. ${c.level}` : `ур. ${c.level} из ${target}`} · ${c.x},${c.y} · +${c.gain ?? "?"} МП${c.nextBonusLevel != null ? ` · следующий бонус ур. ${c.nextBonusLevel}` : ""}`}
             fill={c.queued ? fillOf([[FILL_RENOVATE, 100]]) : fillOf([[FILL_DONE, ca], [FILL_WIP, cb - ca]])}
-            trail={c.comp != null ? <ItemCard tag="component" count={c.comp} short={short} /> : undefined} />
+            trail={<Box sx={{ display: "flex", alignItems: "center", gap: 1 }}><IconButton icon={DashIcon} aria-label={`Уменьшить уровень реконструкции ${c.x},${c.y}`} disabled={disabled || target <= c.req} onClick={() => onLevel(c.x, c.y, Math.max(c.req, target - 2))} /><Text>{target}</Text><IconButton icon={PlusIcon} aria-label={`Увеличить уровень реконструкции ${c.x},${c.y}`} disabled={disabled} onClick={() => onLevel(c.x, c.y, target + 2)} />{c.comp != null && <ItemCard tag="component" count={c.comp} short={short} />}</Box>} />
         );
       }}</MapPanelWindow>}
     </>

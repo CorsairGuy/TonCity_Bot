@@ -434,6 +434,14 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
   return{picked:result,consumedQueueKeys,skipped};
 }
 
+// Один каталог цен для автоматики и прогноза. Ответ /buildings/ может содержать только
+// доступные конкретному аккаунту тиры; fleet объединяет проверенные ответы всех городов.
+// Здесь только чтение: открытие прогноза не запускает сбор каталогов с игры.
+function upgradeBuildingsMap(){
+  const list=require('../utils/buildingCatalog').fleetCatalog();
+  return list?new Map(list.map(b=>[b.id,b])):cityBuildingsMap();
+}
+
 // прогноз действий бота (страница "Карта города" → вкладка "Прогноз") — ЧИСТАЯ функция, без единого
 // API-вызова: дискретно-событийная симуляция, которая на каждом шаге вызывает ТЕ ЖЕ
 // resolveEffectiveTargets/pickStrategyTargets, что и реальный runProgress — поэтому показывает
@@ -545,13 +553,17 @@ async function runPendingReconstructions(api,name,current,buildingsMap){
     const info=buildingsMap.get(b.id);
     if(!info||!info.is_reconstructible||info.required_lvl==null){done.push(p);continue;} // больше не реконструируемо (напр. эволюционировало)
     const busy=b.end&&new Date(b.end).getTime()>now;
-    if(busy||Number(b.level||0)<info.required_lvl)continue; // ещё не готово — строка просто остаётся ждать
+    if(busy||Number(b.level||0)<Math.max(Number(info.required_lvl),Number(p.target_level)||0))continue; // ещё не готово — строка просто остаётся ждать
     const output=reconstructYieldAt(info,Number(b.level)||0);
     let resources;
     try{resources=await syncCityResources(api,name);}catch(e){logger.warn(`[${name}] [progress] склад реконструкции: ${e.message}`);break;}
     if(resources.components<output.components)continue;
     const ok=await runProgressAction(name,`reconstruct ${b.id} at (${b.x},${b.y})`,async()=>{
       await sleep(1000);
+      // За время ожидания цель могли изменить или удалить: старый снимок нельзя исполнять.
+      const latest=(await cityPlans.loadPlans(name)).reconstructPlan;
+      const currentPlan=latest.find(v=>Number(v.x)===Number(p.x)&&Number(v.y)===Number(p.y));
+      if(!currentPlan||(currentPlan.target_level??null)!==(p.target_level??null))throw new Error('План реконструкции изменён');
       await api.post('/progress/',[{type:'reconstruct',id:b.id,x:b.x,y:b.y}]);
       logger.info(`[${name}] [progress] reconstruct ${b.id} at (${b.x},${b.y}) — план выполнен`);
     });
@@ -566,7 +578,7 @@ async function runPendingReconstructions(api,name,current,buildingsMap){
   if(done.length){
     // удаляем ровно свои клетки: то, что пользователь добавил в план прямо во время прохода,
     // остаётся нетронутым (раньше здесь переписывался весь список и такие правки терялись)
-    try{await cityPlans.removeReconstruct(name,done);}
+    try{await cityPlans.removeReconstructIfUnchanged(name,done);}
     catch(e){logger.warn(`[${name}] [progress] не удалось обновить план реконструкций: ${e.message}`);}
   }
   return changed;
@@ -620,14 +632,13 @@ async function runProgress(api,name,opts={}){
   // («Устаревшее авто-обновление по TTL... нигде не вызывается»), просто никогда не включено.
   const catalogUtil=require('../utils/buildingCatalog');
   const fleet=catalogUtil.ensureFleet?await catalogUtil.ensureFleet():null;
-  const accountBuildings=fleet?.buildings||null;
-  if(!accountBuildings)await catalogUtil.ensureFresh(api).catch(()=>{});
+  if(!fleet?.buildings)await catalogUtil.ensureFresh(api).catch(()=>{});
   // условия построек для панели города — в БД раз в проход (панель в игру не ходит, см. utils/cityLiveData.js)
   await require('../utils/cityLiveData').syncBuildCriteria(api,name).catch(e=>logger.warn(`[${name}] [progress] критерии построек: ${e.message}`));
   const{upgrading=true}=opts;
   if(isCityPaused()){logger.info(`[${name}] [progress] прокачка на паузе — пропускаю`);return;}
   try{
-    let buildingsMap=accountBuildings?new Map(accountBuildings.map(b=>[b.id,b])):cityBuildingsMap();
+    let buildingsMap=upgradeBuildingsMap();
     const[initialGuild,{builderBonus:policyBuilderBonus,upgradeCostMultiplier,buildCostMultiplier}]=await Promise.all([guildBonuses.ensure(api,name),loadPolicyEffects(api)]);
     let{discount,buildDiscount,additionalBuilder}=initialGuild;
     let guildRevision=initialGuild.revision,builderBonus=additionalBuilder+policyBuilderBonus;
@@ -852,5 +863,5 @@ module.exports={
   // экспортировано для web/routes/cityStrategy.js (прогноз) — переиспользуют ту же логику, что
   // реальный цикл, вместо дублирования
   loadStrategy,loadGlobalPlan,loadGuildBonuses,loadPolicyEffects,loadConstructionBoostMods,loadBoosterTimeline,measureActualVsPredicted,
-  resolveEffectiveTargets,pickStrategyTargets,simulateFutureActions,
+  upgradeBuildingsMap,resolveEffectiveTargets,pickStrategyTargets,simulateFutureActions,
 };

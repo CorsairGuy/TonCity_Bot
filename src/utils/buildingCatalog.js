@@ -65,6 +65,8 @@ async function refresh(api){
   const observed=mergeObserved(previous,readList(LIVE_FILE),list);
   fs.writeFileSync(OBSERVED_FILE,JSON.stringify(observed,null,1),'utf8');
   fs.writeFileSync(LIVE_FILE,JSON.stringify(list,null,1),'utf8');
+  // Обновление одним аккаунтом заменило цены: старое объединение в памяти больше не актуально.
+  fleet=null;fleetCheckedAt=0;fleetScanAt=0;fleetAttemptAt=0;
   require('../web/cityStats').invalidateBuildingsMap();
   const sample=list.find(b=>b.base_price>0);
   logger.info(`[buildings] каталог обновлён с игры: ${list.length} зданий (напр. ${sample?.id} = ${sample?.base_price})`);
@@ -114,12 +116,11 @@ async function refreshFleet(snapshots,available,apiFor){
   const rows=snapshots.filter(r=>available.has(r.account));
   const needed=new Set();
   for(const row of snapshots){let list;try{list=Array.isArray(row.buildings)?row.buildings:JSON.parse(row.buildings||"[]");}catch(_){continue;}if(Array.isArray(list))for(const b of list)if(typeof b?.id==="string")needed.add(b.id);}
-  const allNeeded=new Set(needed),attempted=new Set(),results=[],collected=new Map(),conflicts=new Set();let first=null;
+  const allNeeded=new Set(needed),attempted=new Set(),results=[],collected=new Map(),conflicts=new Set();
   while(needed.size){
     const chosen=chooseCoverage(rows,needed,attempted);if(!chosen)break;
     attempted.add(chosen.account);
     try{const api=await apiFor(chosen.account);const list=extractList(await api.get("/buildings/"));if(!list)throw new Error("некорректный каталог");
-      if(!first)first=list;
       let covered=0;for(const b of list){if(!b||typeof b.id!=="string")continue;const prev=collected.get(b.id);if(prev&&Number(prev.base_price)!==Number(b.base_price)){conflicts.add(b.id);collected.delete(b.id);}else if(!conflicts.has(b.id))collected.set(b.id,b);if(needed.delete(b.id))covered++;}
       results.push({name:chosen.account,ok:true,received:list.length,covered});
     }catch(e){results.push({name:chosen.account,ok:false,error:e.message});}
@@ -127,7 +128,8 @@ async function refreshFleet(snapshots,available,apiFor){
   if(collected.size){
     let old=[];if(fs.existsSync(OBSERVED_FILE)){old=JSON.parse(fs.readFileSync(OBSERVED_FILE,"utf8"));if(!Array.isArray(old))throw new Error("повреждён архив каталога зданий");}
     fs.writeFileSync(OBSERVED_FILE,JSON.stringify(mergeObserved(old,[...collected.values()]),null,1),"utf8");
-    fs.writeFileSync(LIVE_FILE,JSON.stringify(first,null,1),"utf8");
+    // Сохраняем проверенное объединение: первый ответ не содержит тиры остальных городов.
+    fs.writeFileSync(LIVE_FILE,JSON.stringify([...collected.values()],null,1),"utf8");
     require("../web/cityStats").invalidateBuildingsMap();
   }
   return {results,buildings:[...collected.values()],needed:[...allNeeded],missing:[...needed],conflicts:[...conflicts]};

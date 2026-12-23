@@ -13,6 +13,7 @@ import { Scrollable } from '../components/Scrollable';
 import { useItemCatalog, itemName, knownItemName } from '../hooks/useItemCatalog';
 import { ItemThumb } from '../components/ItemThumb';
 import { PageHeader } from '../components/PageHeader';
+import { MarketBulkBuyDialog, BulkPrice, bulkUnavailable, offerFingerprint } from '../components/MarketBulkBuyDialog';
 import { richHeader, RichBody, RichFooter, SectionLabel, EmptyState } from '../components/RichDialog';
 
 // Карточка политики для лота маркета: показываем ИМЕННО тот вариант (def_id/редкость), что
@@ -526,6 +527,9 @@ export function MarketLots() {
   const [category, setCategory] = useState('all');     // полный фильтр: категория
   const [rarity, setRarity] = useState('all');         // полный фильтр: редкость
   const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Map<number, MarketOffer>>(new Map());
+  const [bulkOpen, setBulkOpen] = useState<MarketOffer[] | null>(null);
+  const [selectionNotice, setSelectionNotice] = useState('');
   const [buyOffer, setBuyOffer] = useState<MarketOffer | null>(null);
   const [bidOffer, setBidOffer] = useState<MarketOffer | null>(null);   // ставка на аукцион
   const [negOffer, setNegOffer] = useState<MarketOffer | null>(null);   // оффер в предложениях
@@ -549,7 +553,7 @@ export function MarketLots() {
   const effCategory = pickedItem ? pickedItem.category : (category === 'all' ? undefined : category);
   const effRarity = pickedItem ? pickedItem.rarity : (rarity === 'all' ? undefined : rarity);
 
-  const load = async (toPage = page) => {
+  const load = async (toPage = page, refreshAccounts = false) => {
     setLoading(true);
     try {
       const [o, a] = await Promise.all([
@@ -559,9 +563,19 @@ export function MarketLots() {
           market_types: marketType === 'all' ? undefined : marketType,
           sort, page: toPage, page_size: PAGE_SIZE,
         }),
-        accounts.length ? Promise.resolve({ ok: true, accounts }) : api.accounts(),
+        accounts.length && !refreshAccounts ? Promise.resolve({ ok: true, accounts }) : api.accounts(),
       ]);
-      if (o.ok) { setOffers(o.offers); setTotal(o.pagination?.total ?? o.offers.length); }
+      if (o.ok) {
+        setOffers(o.offers); setTotal(o.pagination?.total ?? o.offers.length);
+        setSelected(prev => {
+          const next = new Map(prev);
+          for (const offer of o.offers) {
+            const old = next.get(offer.id);
+            if (old && (bulkUnavailable(offer) || offerFingerprint(old) !== offerFingerprint(offer))) next.delete(offer.id);
+          }
+          return next.size === prev.size ? prev : next;
+        });
+      }
       if (a.ok) setAccounts(a.accounts);
     } finally { setLoading(false); }
   };
@@ -573,6 +587,24 @@ export function MarketLots() {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const goPage = (p: number) => { const np = Math.min(Math.max(1, p), totalPages); setPage(np); load(np); };
+
+  const availableHere = offers.filter(o => !bulkUnavailable(o));
+  const selectedHere = availableHere.filter(o => selected.has(o.id)).length;
+  const toggleOffer = (o: MarketOffer, checked: boolean) => {
+    if (bulkUnavailable(o) || bulkOpen) return;
+    if (checked && selected.size >= 100) { setSelectionNotice('Можно выбрать не более 100 лотов за раз'); return; }
+    setSelectionNotice('');
+    setSelected(prev => { if (checked && prev.size >= 100 && !prev.has(o.id)) return prev; const next = new Map(prev); if (checked) next.set(o.id, o); else next.delete(o.id); return next; });
+  };
+  const togglePage = (checked: boolean) => {
+    setSelectionNotice('');
+    setSelected(prev => {
+      const next = new Map(prev);
+      for (const o of availableHere) { if (!checked) next.delete(o.id); else if (next.size < 100) next.set(o.id, o); }
+      return next;
+    });
+  };
+  const selectedOffers = [...selected.values()];
 
   if (loading && !offers.length) return <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 'calc(100vh - var(--header-h))' }}><Spinner /></Box>;
 
@@ -641,10 +673,19 @@ export function MarketLots() {
         </Box>
       </Box>
 
+      {selectionNotice && <Flash variant="warning" sx={{ mb: 3 }}>{selectionNotice}</Flash>}
       <Table.Container>
         <DataTable
           data={offers}
           columns={[
+            {
+              id: 'selection',
+              header: () => <Checkbox aria-label="Выбрать доступные лоты на странице" checked={!!availableHere.length && selectedHere === availableHere.length} indeterminate={selectedHere > 0 && selectedHere < availableHere.length} disabled={loading || !!bulkOpen || !availableHere.length} onChange={e => togglePage(e.target.checked)} />,
+              renderCell: o => {
+                const reason = bulkUnavailable(o);
+                return <Box title={reason ?? 'Выбрать лот'}><Checkbox aria-label={`Выбрать лот #${o.id}${reason ? `: ${reason}` : ''}`} checked={selected.has(o.id)} disabled={loading || !!bulkOpen || !!reason || (selected.size >= 100 && !selected.has(o.id))} onChange={e => toggleOffer(o, e.target.checked)} /></Box>;
+              },
+            },
             {
               header: 'Предмет', field: 'item_id', rowHeader: true,
               renderCell: o => {
@@ -754,6 +795,13 @@ export function MarketLots() {
           <Button disabled={page >= totalPages || loading} onClick={() => goPage(page + 1)}>Вперёд →</Button>
         </Box>
       )}
+
+      {selected.size > 0 && <Box role="region" aria-label="Выбранные лоты" sx={{ position: 'sticky', bottom: 0, zIndex: 1, mt: 3, p: 3, bg: 'canvas.overlay', border: '1px solid', borderColor: 'border.default', borderRadius: 2, boxShadow: 'shadow.medium', display: 'flex', alignItems: 'center', gap: 3, flexWrap: 'wrap' }}>
+        <Box sx={{ flex: '1 1 180px' }}><Text sx={{ display: 'block', fontWeight: 600, mb: 1 }}>Выбрано {selected.size} / 100 лотов</Text><BulkPrice offers={selectedOffers} /><Text sx={{ display: 'block', color: 'fg.muted', fontSize: 0, mt: 1 }}>Включая выбор на других страницах и в фильтрах · покупка и снайпы</Text></Box>
+        <Button disabled={!!bulkOpen} onClick={() => { setSelected(new Map()); setSelectionNotice(''); }}>Снять выбор</Button>
+        <Button variant="primary" disabled={!!bulkOpen || loading} onClick={() => setBulkOpen(selectedOffers)}>Купить выбранные</Button>
+      </Box>}
+      {bulkOpen && <MarketBulkBuyDialog offers={bulkOpen} accounts={accounts} onClose={() => setBulkOpen(null)} onFinished={() => { setSelected(new Map()); load(page, true); }} />}
 
       {buyOffer && <BuyDialog offer={buyOffer} accounts={accounts} onClose={() => setBuyOffer(null)} showFlash={showFlash} onBought={() => load()} />}
       {bidOffer && <BidDialog offer={bidOffer} accounts={accounts} onClose={() => setBidOffer(null)} showFlash={showFlash} onDone={() => load()} />}
