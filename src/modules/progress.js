@@ -553,7 +553,7 @@ async function runPendingReconstructions(api,name,current,buildingsMap){
     const info=buildingsMap.get(b.id);
     if(!info||!info.is_reconstructible||info.required_lvl==null){done.push(p);continue;} // больше не реконструируемо (напр. эволюционировало)
     const busy=b.end&&new Date(b.end).getTime()>now;
-    if(busy||Number(b.level||0)<info.required_lvl)continue; // ещё не готово — строка просто остаётся ждать
+    if(busy||Number(b.level||0)<Math.max(Number(info.required_lvl),Number(p.target_level)||0))continue; // ещё не готово — строка просто остаётся ждать
     const output=reconstructYieldAt(info,Number(b.level)||0);
     let resources;
     try{resources=await syncCityResources(api,name);}catch(e){logger.warn(`[${name}] [progress] склад реконструкции: ${e.message}`);break;}
@@ -574,7 +574,7 @@ async function runPendingReconstructions(api,name,current,buildingsMap){
   if(done.length){
     // удаляем ровно свои клетки: то, что пользователь добавил в план прямо во время прохода,
     // остаётся нетронутым (раньше здесь переписывался весь список и такие правки терялись)
-    try{await cityPlans.removeReconstruct(name,done);}
+    try{await cityPlans.removeReconstructIfUnchanged(name,done);}
     catch(e){logger.warn(`[${name}] [progress] не удалось обновить план реконструкций: ${e.message}`);}
   }
   return changed;

@@ -1387,6 +1387,7 @@ export interface CityStrategyTarget {
 export interface CityStrategyQueueItem {
   x: number;
   y: number;
+  target_level?: number;
 }
 // общий (глобальный) план по семействам зданий — не привязан к аккаунту/клетке
 export interface GlobalUpgradeRule {

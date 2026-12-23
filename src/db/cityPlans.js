@@ -35,7 +35,7 @@ async function loadPlans(account) {
   return {
     targets: t.map(v => ({ x: num(v.x), y: num(v.y), target_level: Number(v.target_level) || 0 })),
     queue: q.map(v => ({ x: num(v.x), y: num(v.y) })),
-    reconstructPlan: r.map(v => ({ x: num(v.x), y: num(v.y) })),
+    reconstructPlan: r.map(v => ({ x: num(v.x), y: num(v.y), ...(v.target_level == null ? {} : { target_level: Number(v.target_level) }) })),
   };
 }
 
@@ -146,9 +146,11 @@ async function saveReconstruct(account, list) {
   const wanted = new Map();
   for (const p of Array.isArray(list) ? list : []) {
     if (!p || p.x == null || p.y == null) continue;
-    wanted.set(key(p.x, p.y), { x: Number(p.x), y: Number(p.y) });
+    const target_level = p.target_level == null ? null : Number(p.target_level);
+    if (target_level != null && (!Number.isSafeInteger(target_level) || target_level < 1)) throw new Error('Некорректный уровень реконструкции');
+    wanted.set(key(p.x, p.y), { x: Number(p.x), y: Number(p.y), target_level });
   }
-  await replaceAll(db().CityReconstructPlan, account, wanted, () => true, () => ({}));
+  await replaceAll(db().CityReconstructPlan, account, wanted, (row, want) => (row.target_level == null ? null : Number(row.target_level)) === want.target_level, want => ({ target_level: want.target_level }));
 }
 
 // ── точечные операции (то, ради чего всё и затевалось) ───────────────────────────────────────
@@ -163,6 +165,13 @@ async function removeCells(Model, account, cells) {
   });
 }
 const removeReconstruct = (account, cells) => removeCells(db().CityReconstructPlan, account, cells);
+// Удаляем завершённую цель лишь если её уровень не изменился во время выполнения.
+async function removeReconstructIfUnchanged(account, cells) {
+  const list=(Array.isArray(cells)?cells:[]).filter(c=>c&&c.x!=null&&c.y!=null);
+  if(!list.length)return 0;
+  const {Op}=require('sequelize');
+  return db().CityReconstructPlan.destroy({where:{account,[Op.or]:list.map(c=>({x:Number(c.x),y:Number(c.y),target_level:c.target_level==null?null:Number(c.target_level)}))}});
+}
 const removeTargets = (account, cells) => removeCells(db().CityUpgradeTarget, account, cells);
 
 // В очереди одна клетка может стоять несколько раз (серия апгрейдов), поэтому выполненный апгрейд
@@ -245,5 +254,5 @@ async function migrateFromBlobs() {
 
 module.exports = {
   loadPlans, loadAllQueues, loadAllTargets, loadBuildPlans, addBuildPlan, removeBuildPlan, saveTargets, saveQueue, saveReconstruct,
-  removeReconstruct, removeQueue, removeTargets, moveCell, migrateFromBlobs, MARK,
+  removeReconstruct, removeReconstructIfUnchanged, removeQueue, removeTargets, moveCell, migrateFromBlobs, MARK,
 };

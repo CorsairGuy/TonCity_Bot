@@ -193,6 +193,7 @@ const CityUpgradeQueue=seq.define('CityUpgradeQueue',{
 const CityReconstructPlan=seq.define('CityReconstructPlan',{
   id:{type:I,primaryKey:true,autoIncrement:true},
   account:S(255), x:I, y:I,
+  target_level:{type:I,defaultValue:null},
   updated_at:{type:DataTypes.DATE,defaultValue:DataTypes.NOW},
 },{tableName:'city_reconstruct_plan',timestamps:false});
 // отложенная стройка (общая карта всех городов, вкладка «Строительство»): здание, на которое у
@@ -709,6 +710,7 @@ async function init(){
   // init.sql, ни в миграциях ниже) никогда не создавалась бы и падала с ER_NO_SUCH_TABLE.
   await seq.sync();
   const migrations=[
+    `ALTER TABLE city_reconstruct_plan ADD COLUMN target_level INT DEFAULT NULL`,
     `ALTER TABLE capital_snapshot ADD COLUMN crystals REAL`,
     `ALTER TABLE capital_snapshot ADD COLUMN profit_coins REAL`,
     `ALTER TABLE capital_snapshot ADD COLUMN profit_crystals REAL`,
