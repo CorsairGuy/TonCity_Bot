@@ -424,13 +424,13 @@ module.exports=function(app,ctx){
       // Каталог берём локальный: он обновляется кнопкой «Обновить», а не при каждом открытии
       // прогноза (см. utils/buildingCatalog.js). Страховка на случай отсутствия файла.
       await require('../../utils/buildingCatalog').ensureExists(api).catch(()=>{});
-      const{buildingsMap:cityBuildingsMap,computeCityStats}=require('../cityStats');
-      const{loadStrategy,loadGlobalPlan,loadGuildBonuses,loadPolicyEffects,loadConstructionBoostMods,loadBoosterTimeline,measureActualVsPredicted,simulateFutureActions}=require('../../modules/progress');
+      const{computeCityStats}=require('../cityStats');
+      const{loadStrategy,loadGlobalPlan,loadGuildBonuses,loadPolicyEffects,loadConstructionBoostMods,loadBoosterTimeline,measureActualVsPredicted,upgradeBuildingsMap,simulateFutureActions}=require('../../modules/progress');
       const prog=await api.get('/progress/');
       const data=prog?.progress?.data||{};
       const current=Array.isArray(data.buildings)?data.buildings:[];
       const coins=data.coins||0;
-      const buildingsMap=cityBuildingsMap();
+      const buildingsMap=upgradeBuildingsMap();
       const[{discount,additionalBuilder,reducedUpgradeTimes},{builderBonus:policyBuilderBonus,upgradeCostMultiplier,constructionTimeMultiplier},{targets,queue},globalPlan,booster,boosterTimeline]=await Promise.all([
         loadGuildBonuses(api),loadPolicyEffects(api),loadStrategy(acc.name),loadGlobalPlan(),loadConstructionBoostMods(api,acc.name),loadBoosterTimeline(api,acc.name),
       ]);

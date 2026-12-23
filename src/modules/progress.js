@@ -434,6 +434,14 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
   return{picked:result,consumedQueueKeys,skipped};
 }
 
+// Один каталог цен для автоматики и прогноза. Ответ /buildings/ может содержать только
+// доступные конкретному аккаунту тиры; fleet объединяет проверенные ответы всех городов.
+// Здесь только чтение: открытие прогноза не запускает сбор каталогов с игры.
+function upgradeBuildingsMap(){
+  const list=require('../utils/buildingCatalog').fleetCatalog();
+  return list?new Map(list.map(b=>[b.id,b])):cityBuildingsMap();
+}
+
 // прогноз действий бота (страница "Карта города" → вкладка "Прогноз") — ЧИСТАЯ функция, без единого
 // API-вызова: дискретно-событийная симуляция, которая на каждом шаге вызывает ТЕ ЖЕ
 // resolveEffectiveTargets/pickStrategyTargets, что и реальный runProgress — поэтому показывает
@@ -620,14 +628,13 @@ async function runProgress(api,name,opts={}){
   // («Устаревшее авто-обновление по TTL... нигде не вызывается»), просто никогда не включено.
   const catalogUtil=require('../utils/buildingCatalog');
   const fleet=catalogUtil.ensureFleet?await catalogUtil.ensureFleet():null;
-  const accountBuildings=fleet?.buildings||null;
-  if(!accountBuildings)await catalogUtil.ensureFresh(api).catch(()=>{});
+  if(!fleet?.buildings)await catalogUtil.ensureFresh(api).catch(()=>{});
   // условия построек для панели города — в БД раз в проход (панель в игру не ходит, см. utils/cityLiveData.js)
   await require('../utils/cityLiveData').syncBuildCriteria(api,name).catch(e=>logger.warn(`[${name}] [progress] критерии построек: ${e.message}`));
   const{upgrading=true}=opts;
   if(isCityPaused()){logger.info(`[${name}] [progress] прокачка на паузе — пропускаю`);return;}
   try{
-    let buildingsMap=accountBuildings?new Map(accountBuildings.map(b=>[b.id,b])):cityBuildingsMap();
+    let buildingsMap=upgradeBuildingsMap();
     const[initialGuild,{builderBonus:policyBuilderBonus,upgradeCostMultiplier,buildCostMultiplier}]=await Promise.all([guildBonuses.ensure(api,name),loadPolicyEffects(api)]);
     let{discount,buildDiscount,additionalBuilder}=initialGuild;
     let guildRevision=initialGuild.revision,builderBonus=additionalBuilder+policyBuilderBonus;
@@ -852,5 +859,5 @@ module.exports={
   // экспортировано для web/routes/cityStrategy.js (прогноз) — переиспользуют ту же логику, что
   // реальный цикл, вместо дублирования
   loadStrategy,loadGlobalPlan,loadGuildBonuses,loadPolicyEffects,loadConstructionBoostMods,loadBoosterTimeline,measureActualVsPredicted,
-  resolveEffectiveTargets,pickStrategyTargets,simulateFutureActions,
+  upgradeBuildingsMap,resolveEffectiveTargets,pickStrategyTargets,simulateFutureActions,
 };
