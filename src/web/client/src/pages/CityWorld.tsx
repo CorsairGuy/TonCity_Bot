@@ -314,9 +314,10 @@ export function CityWorld() {
   // выбранное здание для стройки и уровень кисти — общие: кисть через несколько городов ставит одно и то же
   const [buildFamily, setBuildFamily] = useState('');
   const [addLevel, setAddLevel] = useState('20');
+  const [reconStep, setReconStep] = useState(1);
   useEffect(() => { if (mode !== 'build') setBuildFamily(''); }, [mode]);
-  const tool = useMemo(() => ({ buildFamily, setBuildFamily, addLevel, setAddLevel }), [buildFamily, addLevel]);
-  const pickTool = JSON.stringify([district, mode, mode === 'build' ? buildFamily : '', mode === 'upgrade' ? addLevel : '']);
+  const tool = useMemo(() => ({ buildFamily, setBuildFamily, addLevel, setAddLevel, reconStep, setReconStep }), [buildFamily, addLevel, reconStep]);
+  const pickTool = JSON.stringify([district, mode, mode === 'build' ? buildFamily : '', mode === 'upgrade' ? addLevel : mode === 'reconstruct' ? reconStep : '']);
   const pickRevision = useRef({ tool: pickTool, value: 0 });
   if (pickRevision.current.tool !== pickTool) pickRevision.current = { tool: pickTool, value: pickRevision.current.value + 1 };
 
@@ -952,7 +953,7 @@ export function CityWorld() {
     return { focusable: rest.length > 0 && !runAll && !st.executing, height: rows * 60 + (rest.length ? 2 : 1) * 28 - 8, content: <Box key={r.account} sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
       <Caption right={mode === 'reconstruct' ? res?.components ?? '' : res?.masterplans ?? ''}>{r.account}</Caption>
       {mode === 'reconstruct'
-        ? <ReconstructPanel summary={false} groups={st.recon.groups} components={st.recon.components} disabled={!!runAll || st.executing} onToggle={st.onPick} onLevel={st.onReconLevel} onLevels={st.onReconLevels} />
+        ? <ReconstructPanel summary={false} groups={st.recon.groups} components={st.recon.components} disabled={!!runAll || st.executing} onToggle={st.onPick} onLevel={st.onReconLevel} />
         : <RenovatePanel summary={false} masterplans={st.renov.masterplans} items={st.renov.items} disabled={!!runAll || st.executing} onToggle={st.onPick} />}
       <PendingList caption={r.account} rows={rest} labelFor={labelFor} disabled={!!runAll || st.executing} onRemove={st.removePending} right={rest.length} />
     </Box> };
@@ -999,6 +1000,12 @@ export function CityWorld() {
   const planFooter = planDirty && <>
     <FooterButton label="Сохранить" icon={CheckIcon} count={plan.length} busy={planSaving} onClick={() => { void savePlan(); }} />
     <CancelButton disabled={planSaving} onClick={() => setPlanDraft(null)} />
+  </>;
+  const reconDirtyCities = mode === 'reconstruct' && !cur ? mounted.filter(a => states[a]?.reconDirty) : [];
+  const [reconSaving, setReconSaving] = useState(false);
+  const reconFooter = reconDirtyCities.length > 0 && <>
+    <FooterButton label="Сохранить" icon={CheckIcon} count={reconDirtyCities.length} busy={reconSaving} onClick={() => { void (async () => { setReconSaving(true); try { for (const a of reconDirtyCities) await statesRef.current[a]?.saveRecon(); } finally { setReconSaving(false); } })(); }} />
+    <CancelButton disabled={reconSaving} onClick={() => { for (const a of reconDirtyCities) states[a]?.resetRecon(); }} />
   </>;
   const queueDirtyCities = mode === 'queue' && !cur ? mounted.filter(a => states[a]?.queueDirty) : [];
   const [queueSaving, setQueueSaving] = useState(false);
@@ -1288,7 +1295,7 @@ export function CityWorld() {
             <Box sx={{ gridColumn: 2, minWidth: 0, maxWidth: '100%', display: 'flex' }}><WorldMapPalette mode={panelMode} onSelect={selectPanel} dots={paletteDots} /></Box>
             {/* уровень кисти «Плана» — общий для всех городов, виден и без текущего города */}
             <Box ref={setDockEl} sx={{ gridColumn: 3, justifySelf: 'start', '&:empty': { display: 'none' } }}>
-              {!cur && mode === 'upgrade' && <MapBrushLevel value={Math.max(1, Math.floor(Number(addLevel)) || 1)} onChange={v => setAddLevel(String(v))} />}
+              {!cur && (mode === 'upgrade' || mode === 'reconstruct') && (mode === 'reconstruct' ? <MapBrushLevel reconstruction value={reconStep} onChange={setReconStep} /> : <MapBrushLevel value={Math.max(1, Math.floor(Number(addLevel)) || 1)} onChange={v => setAddLevel(String(v))} />)}
             </Box>
           </Box>
         </Box>
@@ -1307,7 +1314,7 @@ export function CityWorld() {
         <Box ref={setSideEl} sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {/* «Строительство»: список зданий один на все города — и в открытом городе */}
           {(!cur || mode === 'build') && (
-            <PanelShell mode={panelMode} hint={FAR_HINT[panelMode] ?? ''} actions={<>{headActions}{panelToggle}</>} busy={overviewBusy} footer={ACTION_TABS.has(mode) ? pendingFooter || undefined : mode === 'boosters' && boosterAdd.length ? boosterFooter : mode === 'queue' ? queueFooter || undefined : mode === 'upgrade' ? planFooter || undefined : undefined}>
+            <PanelShell mode={panelMode} hint={FAR_HINT[panelMode] ?? ''} actions={<>{headActions}{panelToggle}</>} busy={overviewBusy} footer={mode === 'reconstruct' ? reconFooter || undefined : ACTION_TABS.has(mode) ? pendingFooter || undefined : mode === 'boosters' && boosterAdd.length ? boosterFooter : mode === 'queue' ? queueFooter || undefined : mode === 'upgrade' ? planFooter || undefined : undefined}>
               {side}
             </PanelShell>
           )}
