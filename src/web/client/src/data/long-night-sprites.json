@@ -223,5 +223,104 @@
       "w": 1992,
       "h": 1394
     }
+  },
+  "ln_ground_dark_0": {
+    "atlas": "long-night/ln_ground_dark_0.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 1992,
+      "h": 1394
+    }
+  },
+  "ln_ground_dark_1": {
+    "atlas": "long-night/ln_ground_dark_1.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 1992,
+      "h": 1394
+    }
+  },
+  "ln_pond_y": {
+    "atlas": "long-night/ln_pond_y.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 500
+    }
+  },
+  "ln_pond_x": {
+    "atlas": "long-night/ln_pond_x.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 500
+    }
+  },
+  "ln_rocks2": {
+    "atlas": "long-night/ln_rocks2.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_rocks3": {
+    "atlas": "long-night/ln_rocks3.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_rocks1": {
+    "atlas": "long-night/ln_rocks1.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_great_tree_lit_0": {
+    "atlas": "long-night/ln_great_tree_lit_0.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_lit_1": {
+    "atlas": "long-night/ln_great_tree_lit_1.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_lit_2": {
+    "atlas": "long-night/ln_great_tree_lit_2.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_lit_3": {
+    "atlas": "long-night/ln_great_tree_lit_3.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
   }
 }

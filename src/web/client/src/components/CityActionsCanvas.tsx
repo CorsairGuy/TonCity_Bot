@@ -105,6 +105,7 @@ interface Chunk { el: HTMLCanvasElement; ver: number }
 // карта всех городов: сетка, дороги и закрытые секции уже в общих координатах
 export interface WorldLayout {
   kind?: 'long-night';
+  litCells?: Set<string>;
   coordsList: { x: number; y: number }[]; roadMap: Record<string, { asset: string; big?: boolean }>; lockedCells: Map<string, string>;
   cityAt: (gx: number, gy: number) => number;
   regions: { gx: number; gy: number; span: number }[];   // квадрат каждого города в сетке, по номеру города
@@ -716,7 +717,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         const origin=isoToScreen(gx+5-s.x0,gy+5-s.y0);
         const x=origin.x+TW/2-1992.5*TW/376, y=origin.y+TH/2-1328*TH/217.08;
         const w=3985*TW/376, h=2789*TH/217.08;
-        for(const id of ['ln_ground_0','ln_ground_1']){
+        for(const id of ['ln_ground_dark_0','ln_ground_dark_1']){
           P.want.push([id,w]);
           P.items.push({x0:x,y0:y,x1:x+w,y1:y+h,c,z:0,draw:(ctx,r)=>{drawSprite(ctx,id,w,r,x,y,w,h)}});
         }
@@ -741,6 +742,10 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
       const b = s.bmap[`${gx}_${gy}`];
       const valid = s.coords.size === 0 || s.coords.has(`${gx}_${gy}`);
       const lockedSectionId = s.lockedCells.get(`${gx}_${gy}`);
+      // Подсветка клетки приходит из состояния игры и лежит под постройками.
+      if (world?.kind === 'long-night' && world.litCells?.has(`${gx}_${gy}`)) {
+        items.push({x0:sx,y0:sy,x1:sx+TW,y1:sy+TH,z:0,draw:ctx=>{ctx.save();ctx.shadowColor='rgba(255,220,140,.65)';ctx.shadowBlur=TW*.12;drawTile(ctx,sx,sy,'rgba(255,245,219,.96)','rgba(157,157,150,.7)');ctx.restore()}});
+      }
       if (lockedSectionId) {
         // закрытая секция — тёмный тайл с замком вместо обычной травы/построек (там их и не может
         // быть, пока секция не открыта); клик по клетке ловится отдельно, см. onMouseUp/onTouchEnd
@@ -759,8 +764,8 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         // к которым действие неприменимо — так на карте видны только реально подходящие кандидаты,
         // не нужно самому вычислять required_lvl/is_reconstructible/занятость стройкой на глаз
         const hideAsInapplicable = DIM_INAPPLICABLE_MODES.has(s.mode) && !s.validSet.has(`${gx}_${gy}`);
-        const RS = 1.025, dw = TW * RS;
-        const dh = sp ? sp.frame.h * TW / 753 * RS : TH;
+        const RS = 1.025, objectScale = world?.kind === 'long-night' ? (spriteId.startsWith('ln_pond_') ? 753 / 376.5 : 565 / 376.5) : 1, dw = TW * RS * objectScale;
+        const dh = sp ? sp.frame.h * dw / 753 : TH;
         const dx = sx - (dw - TW) / 2, dy = sy + TH - dh;
         want.push([spriteId, dw]);
         const key = `${gx}_${gy}`;
@@ -1208,7 +1213,9 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     // запас 2 мировых px: обводка тайла и сглаживание краёв спрайта выходят за bbox на полпикселя
     const wx0 = cx * cw - 2, wy0 = cy * cw - 2, wx1 = (cx + 1) * cw + 2, wy1 = (cy + 1) * cw + 2;
     ctx.setTransform(r, 0, 0, r, -cx * CHUNK, -cy * CHUNK);
-    paintSky(ctx, wx0, wy0, wx1, wy1, s.skyIslands, s.ph);
+    if (world?.kind === 'long-night') {
+      ctx.fillStyle = '#07122e'; ctx.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
+    } else paintSky(ctx, wx0, wy0, wx1, wy1, s.skyIslands, s.ph);
     s.dirty.delete(`${r}:${cx}:${cy}`);
     // дальний зум карты всех городов: каждый город — готовой картинкой; какой ещё нет, кусок дорисуется позже
     if (isCoarse(r)) {

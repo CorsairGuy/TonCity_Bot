@@ -15,7 +15,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     const action=req.params.action;
     if(!['collect','upgrade-tree','build','settle','move','upgrade','santa'].includes(action))return res.status(400).json({ok:false,error:'Неизвестное действие'});
     try{const api=await makeApiForAccount(req.params.accountId);const body={...(req.body||{})};
-      if(['upgrade-tree','santa','build','upgrade','move'].includes(action)){
+      if(['upgrade-tree','santa','build','upgrade','move','settle'].includes(action)){
         const island=await api.get('/long-night/island');
         if(action==='upgrade-tree'){
           const price=body.expected_cost;delete body.expected_cost;
@@ -24,6 +24,9 @@ module.exports=function(app,{makeApiForAccount,midErr}){
           const price=body.expected_cost;delete body.expected_cost;
           const building=island?.buildings?.find(x=>x.kind===body.kind),plot=island?.board?.find(x=>x.x===body.x&&x.y===body.y);
           if(!Number.isFinite(price)||price<0||building?.cost!==price||!Number.isFinite(island.day)||!Number.isFinite(building?.day)||building.day>island.day||!Array.isArray(island.pieces)||(body.kind!=='lantern'&&island.pieces.some(x=>x.kind===body.kind))||!plot||plot.ground!=='plot'||(body.kind!=='lantern'&&!plot.lit)||island.pieces?.some(x=>x.x===body.x&&x.y===body.y))return res.status(409).json({ok:false,error:'Условия строительства изменились. Обновите остров.'});
+        }else if(action==='settle'){
+          const plot=island?.board?.find(x=>x.x===body.x&&x.y===body.y);
+          if(typeof body.resident!=='string'||!Array.isArray(island.residents)||!island.residents.some(x=>x.resident===body.resident)||!Array.isArray(island.pieces)||island.pieces.some(x=>x.resident===body.resident||x.x===body.x&&x.y===body.y)||!plot||plot.ground!=='plot'||!plot.lit)return res.status(409).json({ok:false,error:'Житель или клетка недоступны. Обновите остров.'});
         }else if(action==='upgrade'||action==='move'){
           const expected=body.expected_piece;delete body.expected_piece;const piece=island?.pieces?.[body.piece];
           if(!Number.isInteger(body.piece)||!piece||!expected||piece.x!==expected.x||piece.y!==expected.y||piece.kind!==expected.kind)return res.status(409).json({ok:false,error:'Постройка изменилась. Обновите остров.'});
