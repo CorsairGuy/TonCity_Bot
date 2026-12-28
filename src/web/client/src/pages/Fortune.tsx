@@ -4,7 +4,6 @@ import { DataTable, Table } from '@primer/react/experimental';
 import { SyncIcon } from '@primer/octicons-react';
 import { api, type FortuneRow, type Account, type FortuneCanDrawResult } from '../api';
 import { fmt, ITEMS_BY_ID, itemImgSrc } from '../utils';
-import { useAsk } from '../hooks/useAsk';
 import { useFlash } from '../hooks/useFlash';
 import { useResumableRefresh } from '../hooks/useResumableRefresh';
 import { CoinValue, CrystalValue, CoinIcon, CrystalIcon, IC_CRYSTAL } from '../components/Icons';
@@ -113,7 +112,6 @@ function SpinStatusCell({ info }: { info: FortuneCanDrawResult | undefined }) {
 
 export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   const narrow = useNarrow();
-  const ask = useAsk();
   const [rows, setRows] = useState<FortuneRow[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [canDrawMap, setCanDrawMap] = useState<Map<number, FortuneCanDrawResult>>(new Map());
@@ -171,8 +169,6 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   const spinAll = async () => {
     const eligible = [...canDrawMap.values()].filter(x => x.ok && x.can_draw && (x.cost === 0 || x.crystals >= x.cost));
     if (!eligible.length) { showFlash('Обновите статус доступных аккаунтов', false); return; }
-    const paid = eligible.filter(x => x.cost > 0);
-    if (paid.length && !await ask('Платные вращения', `Прокрутить ${paid.length} аккаунтов за ${paid.reduce((n,x)=>n+x.cost,0)} алмазов?`)) return;
     const costs = Object.fromEntries(eligible.map(x => [x.id,x.cost]));
     setSpinningAll(true);
     try {
@@ -197,7 +193,6 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   const spinOne = async (acc: Account) => {
     const info = canDrawMap.get(acc.id);
     if (!info?.ok) { showFlash("Сначала обновите статус колеса", false); return; }
-    if (info.cost > 0 && !await ask("Платное вращение", `Потратить ${info.cost} алмазов для ${acc.name}?`)) return;
     setSpinningId(acc.id);
     try {
       const r = await api.fortuneSpin(acc.id, info.cost, wheel);
