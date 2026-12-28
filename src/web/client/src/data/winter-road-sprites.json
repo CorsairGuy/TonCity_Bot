@@ -1,0 +1,155 @@
+{
+  "winter_road_2_trees_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 576
+    }
+  },
+  "winter_road_2_trees_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 753,
+      "y": 0,
+      "w": 753,
+      "h": 576
+    }
+  },
+  "winter_roundabout.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 1506,
+      "y": 0,
+      "w": 753,
+      "h": 576
+    }
+  },
+  "winter_empty.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 0,
+      "y": 576,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_crossroads.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 753,
+      "y": 576,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_crosswalk_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 1506,
+      "y": 576,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_crosswalk_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 0,
+      "y": 1010,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_road_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 753,
+      "y": 1010,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_road_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 1506,
+      "y": 1010,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_t_turn_1_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 0,
+      "y": 1444,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_t_turn_1_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 753,
+      "y": 1444,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_t_turn_2_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 1506,
+      "y": 1444,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_t_turn_2_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 0,
+      "y": 1878,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_turn_1.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 753,
+      "y": 1878,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_turn_2.png": {
+    "atlas": "winter/winter-roads-0.png",
+    "frame": {
+      "x": 1506,
+      "y": 1878,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_turn_3.png": {
+    "atlas": "winter/winter-roads-1.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 434
+    }
+  },
+  "winter_turn_4.png": {
+    "atlas": "winter/winter-roads-1.png",
+    "frame": {
+      "x": 753,
+      "y": 0,
+      "w": 753,
+      "h": 434
+    }
+  }
+}

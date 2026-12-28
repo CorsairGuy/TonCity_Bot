@@ -5,6 +5,8 @@ import type { CityDistrict } from '../cityDistricts';
 import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
 import { Box } from '@primer/react';
 import type { MapBuilding, CityStrategyTarget, CityStrategyQueueItem, BuildingDef, GlobalUpgradeRule, MapSection } from '../api';
+import winterRoadSpriteData from '../data/winter-road-sprites.json';
+import longNightSpriteData from '../data/long-night-sprites.json';
 import cityCoordsData from '../data/city-coords.json';
 import capitalCoordsData from '../data/capital-coords.json';
 import cityRoadMapData from '../data/road-map.json';
@@ -782,7 +784,9 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           if (!drawSprite(ctx, s.groundSprite, dw, r, dx, dy, dw, dh)) drawTile(ctx, sx, sy, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.18)');
         } });
       } else {
-        const env = s.roadMap[`${gx}_${gy}`] || null;
+        const rawEnv = s.roadMap[`${gx}_${gy}`] || null;
+        const winterId = rawEnv && type === 'city' && district === 'main' ? `winter_${rawEnv.asset}` : '';
+        const env = rawEnv && s.spriteMap[winterId] ? {...rawEnv, asset:winterId} : rawEnv;
         const envSp = env ? s.spriteMap[env.asset] : null;
         if (env && envSp) {
           const f = envSp.frame;
@@ -1791,6 +1795,8 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           for (const [id, info] of Object.entries(sm as Record<string, { atlas: string; frame: any }>)) {
             map[id] = { pngUrl: '/sprites/' + info.atlas, frame: info.frame };
           }
+          for (const [id, info] of Object.entries(winterRoadSpriteData)) map[id] = { pngUrl: '/sprites/' + info.atlas, frame: info.frame };
+          for (const [id, info] of Object.entries(longNightSpriteData)) map[id] = { pngUrl: '/sprites/' + info.atlas, frame: info.frame };
           spriteMapCache = map;
           s.spriteMap = map;
           s.spriteMapState = 'ready';

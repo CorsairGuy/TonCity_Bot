@@ -1,0 +1,15 @@
+{
+  "source": "https://game.toncity.io/assets/islands/city_winter.json",
+  "manifestSha256": "85f911ea2dc6f8f0017731192a5b473180a201e4391fa0fff27b7fa8c9b357c6",
+  "sheets": [
+    "city_winter_0_a56ca4dfdcea9504fe7f33e7258f873c.ktx2",
+    "city_winter_1_61434e8ca520b4436e03f08840f524c7.ktx2",
+    "city_winter_2_d50b40ef8b6f2295e23cabee7844523a.ktx2",
+    "city_winter_3_9f89c50e87e04da971a2d04ee48c8233.ktx2",
+    "city_winter_4_f199942b06ec55cf1a704c63ef1311da.ktx2",
+    "city_winter_5_b1432cbae75da47a31ac55aa4d13120f.ktx2",
+    "city_winter_6_e18a04585875be5a94954e09ea439923.ktx2"
+  ],
+  "decoder": "basisu 1.16.3 ETC2_RGBA",
+  "outputSha256": "46b5de861388082062c8aa4c4d4ceed91032929f09d34f84d306b083c39defcb"
+}

@@ -24,6 +24,11 @@ module.exports=function(app,ctx){
     }catch(e){res.status(500).json({ok:false,error:e.message});}
   });
 
+  const toStatus=state=>{
+    const d=state?.daily;
+    if(!d||!Number.isFinite(d.price)||!Number.isFinite(d.spins)||!Number.isFinite(d.made))throw new Error('Неизвестный формат состояния колеса');
+    return {can_draw:d.spins>d.made,cost:d.price,spins_made:d.made};
+  };
   const fortuneToday=()=>new Date().toISOString().slice(0,10);
   async function saveFortuneStatus(accId,accName,cd,crystals){
     try{
@@ -54,7 +59,7 @@ module.exports=function(app,ctx){
           if(!acc.access_token)return{id:acc.id,name:acc.name,ok:false,error:'no token',can_draw:false,cost:0,spins_made:0,crystals:parseFloat(acc.crystals)||0};
           try{
             const gameApi=apiForAcc(acc);
-            const cd=await gameApi.get('/fortune-pavilion/can-draw');
+            const cd=toStatus(await gameApi.get('/fortune-pavilion/'));
             const crystals=parseFloat(acc.crystals)||0;
             await saveFortuneStatus(acc.id,acc.name,cd,crystals);
             return{id:acc.id,name:acc.name,ok:true,can_draw:cd?.can_draw??false,cost:cd?.cost??0,spins_made:cd?.spins_made??0,crystals};
@@ -67,7 +72,7 @@ module.exports=function(app,ctx){
 
   app.post('/api/fortune/spin',async(req,res)=>{
     try{
-      const{account_id}=req.body||{};
+      const{account_id,expected_cost}=req.body||{};
       if(!account_id)return res.status(400).json({ok:false,error:'account_id обязателен'});
       const{Account,FortuneLog}=require('../../db/index');
       const acc=await Account.findByPk(account_id);
@@ -78,19 +83,20 @@ module.exports=function(app,ctx){
       let crystalsSpent=0;
       const accCrystals=parseFloat(acc.crystals)||0;
       // один прокрут за нажатие (не цикл — иначе крутит и платные подряд)
-      const cd=await gameApi.get('/fortune-pavilion/can-draw');
+      const cd=toStatus(await gameApi.get('/fortune-pavilion/'));
       if(cd?.can_draw){
-        const cost=cd.cost??0;
+        const cost=cd.cost;
+        if(cost>0&&expected_cost!==cost)return res.status(409).json({ok:false,error:'Цена изменилась или не подтверждена. Обновите статус.'});
         if(!(cost>0&&accCrystals<cost)){
           const type=cost>0?'paid':'free';
-          const result=await gameApi.post('/fortune-pavilion/daily-draw',{type});
+          const result=await gameApi.post('/fortune-pavilion/spin',{wheel:'daily',price:cost});
           await FortuneLog.create({account:acc.name,spun_at:new Date(),reward:result?JSON.stringify(result):null});
           if(cost>0)crystalsSpent+=cost;
           spins.push({type,cost,reward:result});
         }
       }
       if(crystalsSpent>0)await acc.update({crystals:Math.max(0,accCrystals-crystalsSpent)});
-      const finalCd=await gameApi.get('/fortune-pavilion/can-draw');
+      const finalCd=toStatus(await gameApi.get('/fortune-pavilion/'));
       await saveFortuneStatus(acc.id,acc.name,finalCd,Math.max(0,accCrystals-crystalsSpent));
       res.json({ok:true,spins:spins.length,crystals_spent:crystalsSpent,results:spins,can_draw:finalCd,crystals_remaining:Math.max(0,accCrystals-crystalsSpent)});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
@@ -112,12 +118,12 @@ module.exports=function(app,ctx){
           let crystalsSpent=0;
           const accCrystals=parseFloat(acc.crystals)||0;
           // один прокрут на аккаунт за нажатие
-          const cd=await gameApi.get('/fortune-pavilion/can-draw');
-          if(cd?.can_draw){
-            const cost=cd.cost??0;
+          const cd=toStatus(await gameApi.get('/fortune-pavilion/'));
+          if(cd?.can_draw&&Number.isFinite(req.body?.expected_costs?.[acc.id])&&req.body.expected_costs[acc.id]===cd.cost){
+            const cost=cd.cost;
             if(!(cost>0&&accCrystals<cost)){
               const type=cost>0?'paid':'free';
-              const result=await gameApi.post('/fortune-pavilion/daily-draw',{type});
+              const result=await gameApi.post('/fortune-pavilion/spin',{wheel:'daily',price:cost});
               await FortuneLog.create({account:acc.name,spun_at:new Date(),reward:result?JSON.stringify(result):null});
               if(cost>0)crystalsSpent+=cost;
               const r=result?.reward&&typeof result.reward==='object'?result.reward:result;
@@ -126,7 +132,7 @@ module.exports=function(app,ctx){
           }
           if(crystalsSpent>0)await acc.update({crystals:Math.max(0,accCrystals-crystalsSpent)});
           // сохраняем актуальный статус (после прокрута перезапрашиваем, иначе берём исходный)
-          const finalCd=spins.length?await gameApi.get('/fortune-pavilion/can-draw').catch(()=>cd):cd;
+          const finalCd=spins.length?await gameApi.get('/fortune-pavilion/').then(toStatus).catch(()=>cd):cd;
           await saveFortuneStatus(acc.id,acc.name,finalCd,Math.max(0,accCrystals-crystalsSpent));
           results.push({name:acc.name,ok:true,spins:spins.length,crystals_spent:crystalsSpent,reward:spins[0]?.reward});
         }catch(e){results.push({name:acc.name,ok:false,error:midErr(e)});}

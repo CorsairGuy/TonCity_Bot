@@ -1,0 +1,209 @@
+{
+  "ln_great_tree": {
+    "atlas": "long-night/ln_great_tree.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_b_belfry": {
+    "atlas": "long-night/ln_b_belfry.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_astronomer": {
+    "atlas": "long-night/ln_cabin_astronomer.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_bakery": {
+    "atlas": "long-night/ln_bakery.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_lamplighter": {
+    "atlas": "long-night/ln_cabin_lamplighter.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_gardener": {
+    "atlas": "long-night/ln_cabin_gardener.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_skater": {
+    "atlas": "long-night/ln_cabin_skater.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_lantern": {
+    "atlas": "long-night/ln_lantern.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_toymaker": {
+    "atlas": "long-night/ln_cabin_toymaker.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_bandstand": {
+    "atlas": "long-night/ln_b_bandstand.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_postmistress": {
+    "atlas": "long-night/ln_cabin_postmistress.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_musician": {
+    "atlas": "long-night/ln_cabin_musician.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_santa_locked": {
+    "atlas": "long-night/ln_cabin_santa_locked.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_santa": {
+    "atlas": "long-night/ln_cabin_santa.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_cat": {
+    "atlas": "long-night/ln_cabin_cat.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_workshop": {
+    "atlas": "long-night/ln_b_workshop.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_rink": {
+    "atlas": "long-night/ln_b_rink.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_twins": {
+    "atlas": "long-night/ln_cabin_twins.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_bell_ringer": {
+    "atlas": "long-night/ln_cabin_bell_ringer.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_fisherman": {
+    "atlas": "long-night/ln_cabin_fisherman.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_baker": {
+    "atlas": "long-night/ln_cabin_baker.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_tailor": {
+    "atlas": "long-night/ln_cabin_tailor.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_observatory": {
+    "atlas": "long-night/ln_b_observatory.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  }
+}

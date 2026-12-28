@@ -207,6 +207,18 @@ async function startAccountLoops(api,account){
   }catch(e){logger.error(`[${name}] loops fatal: ${e.message}`);}
 }
 
+async function longNightCollectLoop(){
+  while(true){
+    await sleep(4*60*60*1000);
+    for(const {api,account} of accountLoops.listClients()){
+      try{
+        const island=await api.get('/long-night/island');
+        if(Number(island?.stored)>0)await api.post('/long-night/island/collect',{});
+      }catch(e){logger.warn(`[${account.name}] [long-night] сбор: ${e.message}`);}
+    }
+  }
+}
+
 async function main(){
   await init();
   // КРИТИЧНО: дожидаемся успешного бинда порта (= мы единственный живой экземпляр) ДО любого
@@ -275,6 +287,7 @@ async function main(){
   const wordleClients=wisdomClients.map(c=>({api:c.api,name:c.account.name,account:c.account}));
   await runWordleOnce(wordleClients).catch(e=>logger.error(`wordle-once fatal: ${e.message}`));
   runWordleLoop(wordleClients).catch(e=>logger.error(`wordle-loop fatal: ${e.message}`));
+  longNightCollectLoop().catch(e=>logger.error(`[long-night] ${e.message}`));
   runLoyaltyLoop().catch(e=>logger.error(`loyalty-loop fatal: ${e.message}`));
   runDailyLoop().catch(e=>logger.error(`daily-loop fatal: ${e.message}`));
   collectProfitLoop().catch(e=>logger.error(`profit-loop fatal: ${e.message}`));

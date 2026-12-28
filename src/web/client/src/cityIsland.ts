@@ -1,5 +1,5 @@
 import island from './data/d1-island.json';
-import mainIsland from './data/main-island.json';
+import mainIsland from './data/main-island-winter.json';
 import type { SpriteInfo } from './components/mapSprites';
 
 type SourceRect = { x: number; y: number; w: number; h: number };
@@ -31,9 +31,9 @@ export function d1IslandRects(originX: number, originY: number, tileW: number, t
 
 // Главный остров: field 22×22, getStartCoordinates(-400), floating_island
 // center=(5508.5,7623-400), scale=.851. Эти величины взяты из оригинального движка.
-const MAIN_SCALE = 0.851;
+const MAIN_SCALE = 0.8;
 const MAIN_ORIGIN = { x: 22 * 500 / 2 - 753 * 0.5 / 2, y: 22 * 500 / 2 - 434 * 0.5 * 22 / 2 - 400 };
-const MAIN_TOP_LEFT = { x: 5508.5 - mainIsland.meta.sourceSize.w * MAIN_SCALE / 2, y: 7623 - 400 - mainIsland.meta.sourceSize.h * MAIN_SCALE / 2 };
+const MAIN_TOP_LEFT = { x: 5500 - 5600.57 * MAIN_SCALE, y: 5100 - 3427.28 * MAIN_SCALE };
 export const MAIN_ISLAND_SPRITES: Record<string, SpriteInfo> = Object.fromEntries(mainIsland.tiles.map(t => [
   `main-island/${t.index}/${t.image}`, { pngUrl: `/sprites/main-island/${t.image}`, frame: t.frame },
 ]));

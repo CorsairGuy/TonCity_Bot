@@ -18,6 +18,8 @@ import { PageErrorBoundary } from './components/PageErrorBoundary';
 const Accounts = lazy(() => import('./pages/Accounts').then(m => ({ default: m.Accounts })));
 const Inventory = lazy(() => import('./pages/Inventory').then(m => ({ default: m.Inventory })));
 const Policies = lazy(() => import('./pages/Policies').then(m => ({ default: m.Policies })));
+const LongNightWorld = lazy(() => import('./pages/LongNightWorld').then(m => ({ default: m.LongNightWorld })));
+const LongNight = lazy(() => import('./pages/LongNight').then(m => ({ default: m.LongNight })));
 const Fortune = lazy(() => import('./pages/Fortune').then(m => ({ default: m.Fortune })));
 const Daily = lazy(() => import('./pages/Daily').then(m => ({ default: m.Daily })));
 const DailyAds = lazy(() => import('./pages/DailyAds').then(m => ({ default: m.DailyAds })));
@@ -120,6 +122,7 @@ function saveOpenGroups(s: Set<string>) {
 
 // page → group mapping (same as original)
 const PAGE_GROUP: Record<string, string> = {
+  'long-night-calendar':'long-night', 'long-night-tasks':'long-night', 'long-night-rewards':'long-night', 'long-night-shop':'long-night', 'long-night-island':'long-night', 'long-night-rating':'long-night',
   inventory: 'storage', policies: 'storage',
   reserve: 'reserve',
   fortune: 'fortune',
@@ -233,6 +236,15 @@ function SidebarNav({ open, onClose }: { open: boolean; onClose: () => void }) {
         <span className="header-logo">TON City</span>
       </div>
       <OverlayScrollbarsComponent className="nav" options={{ scrollbars: { autoHide: 'leave', autoHideDelay: 800 } }} style={{ flex: 1, minHeight: 0, padding: 8 }}>
+        {group('long-night', 'Долгая ночь', GiftIcon, <>
+          {item('long-night-calendar','Календарь',CalendarIcon)}
+          {item('long-night-tasks','Задания',ChecklistIcon)}
+          {item('long-night-rewards','Награды',StarIcon)}
+          {item('long-night-shop','Магазин',TagIcon)}
+          {item('long-night-island','Остров',HomeIcon)}
+          {item('long-night-rating','Рейтинг',TrophyIcon)}
+        </>)}
+
         {item('accounts',    'Аккаунты',           PersonIcon)}
 
         {/* Годовщина — показывается только пока идёт событие, см. ANNIVERSARY_EVENT выше */}
@@ -455,6 +467,12 @@ export default function App() {
           <Route path="/th-policy"       element={<ThPolicy />} />
           <Route path="/th-diversity"    element={<ThDiversity />} />
           <Route path="/civic-draw"      element={<CivicDraw />} />
+          <Route path="/long-night-calendar" element={<LongNight section="calendar" />} />
+          <Route path="/long-night-tasks" element={<LongNight section="tasks" />} />
+          <Route path="/long-night-rewards" element={<LongNight section="rewards" />} />
+          <Route path="/long-night-shop" element={<LongNight section="shop" />} />
+          <Route path="/long-night-island" element={<LongNightWorld />} />
+          <Route path="/long-night-rating" element={<LongNight section="rating" />} />
           <Route path="/anniversary-offer"    element={<AnniversaryOffer />} />
           <Route path="/anniversary-carnival" element={<AnniversaryCarnival />} />
           <Route path="/anniversary-road"     element={<AnniversaryRoad />} />

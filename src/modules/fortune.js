@@ -5,12 +5,13 @@ const {sleep}=require('../utils/helpers');
 const {FortuneLog}=require('../db/index');
 async function runFortune(api,name){
   try{
-    const r=await api.get('/fortune-pavilion/can-draw');
-    if(!r?.can_draw){logger.info(`[${name}] [fortune] can_draw=false, skip`);return;}
+    const r=await api.get('/fortune-pavilion/');
+    const d=r?.daily;
+    if(!d||!Number.isFinite(d.spins)||!Number.isFinite(d.made)||d.spins<=d.made||d.price!==0){logger.info(`[${name}] [fortune] can_draw=false, skip`);return;}
     let result;
     await globalLock.run(async()=>{
       await sleep(300);
-      result=await api.post('/fortune-pavilion/daily-draw',{type:'free'});
+      result=await api.post('/fortune-pavilion/spin',{wheel:'daily',price:0});
       logger.info(`[${name}] [fortune] spin done`);
     });
     await FortuneLog.create({account:name,spun_at:new Date(),reward:result?JSON.stringify(result):null});

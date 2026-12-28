@@ -91,6 +91,7 @@ function startWebServer(port){
   require('./routes/guildBuildings')(app,ctx); // Технофабрика/Вечный аудиториум (спецздания гильдии, персональные действия)
   require('./routes/cityStrategy')(app,ctx); // Действия по городу: цели улучшений + разовые build/move/demolish
   require('./routes/capitalStrategy')(app,ctx); // Действия по столице: та же система, что и у города
+  require('./routes/longNight')(app,ctx);
   require('./routes/anniversary')(app,ctx); // Годовщина: Летний карнавал/Дорога наград/Предложение дня (событие 10-23.08)
   require('./routes/midway')(app,ctx);      // Карнавальная аллея: балаганы по дням, «Четыре в ряд» на билеты (19-24.08)
   require('./routes/gameExtras')(app,ctx);  // новые ручки 2.5: метрики, место, казна/Почёт, история, достижения, уведомления гильдии

@@ -7,15 +7,15 @@ const {d1IslandRects,mainIslandRects,D1_ISLAND_SPRITES,MAIN_ISLAND_SPRITES,islan
 const near=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} != ${b}`);
 let total=0,edges=0;
 for(const district of ['d1','main']){
- const manifest=JSON.parse(read(`src/web/client/src/data/${district}-island.json`));
- const runtime=JSON.parse(read(`src/web/sprites/${district}-island/island.json`));assert.deepEqual(manifest,runtime);
- const proof=JSON.parse(read(`src/web/sprites/${district}-island/provenance.json`));
- const bytes=fs.readFileSync(path.join(root,`src/web/sprites/${district}-island/${proof.atlas.file}`));total+=bytes.length;
- assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),proof.atlas.sha256);
+ const manifest=JSON.parse(read(`src/web/client/src/data/${district==='main'?'main-island-winter':district+'-island'}.json`));
+ const runtime=JSON.parse(read(`src/web/sprites/${district}-island/${district==='main'?'winter-island':'island'}.json`));assert.deepEqual(manifest,runtime);
+ const proof=JSON.parse(read(`src/web/sprites/${district}-island/${district==='main'?'winter-provenance':'provenance'}.json`));
+ const bytes=fs.readFileSync(path.join(root,`src/web/sprites/${district}-island/${district==='main'?'winter-island.webp':proof.atlas.file}`));total+=bytes.length;
+ assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'),(district==='main'?proof.outputSha256:proof.atlas.sha256));
  assert.equal(bytes.toString('ascii',12,16),'VP8X');assert(bytes[20]&16);
  assert.equal(bytes.readUIntLE(24,3)+1,manifest.meta.rasterSize.w);assert.equal(bytes.readUIntLE(27,3)+1,manifest.meta.rasterSize.h);
  const place=district==='d1'?d1IslandRects:mainIslandRects,sprites=district==='d1'?D1_ISLAND_SPRITES:MAIN_ISLAND_SPRITES;
- const rects=place(200,100,90,52);assert.equal(rects.length,district==='d1'?12:11);
+ const rects=place(200,100,90,52);assert.equal(rects.length,district==='d1'?12:42);
  const urls=new Set(Object.values(sprites).map(s=>s.pngUrl));assert.equal(urls.size,1);assert.equal(new Set(rects.map(r=>r.id)).size,rects.length);
  for(let i=0;i<rects.length;i++){
   const t=manifest.tiles[i],r=rects[i],f=sprites[r.id].frame;
@@ -26,8 +26,8 @@ for(const district of ['d1','main']){
    near(r.core.x0,200+(t.coreSourceRect.x-(3444.3-376.5))*90/753);
    near(r.core.y0,100+(t.coreSourceRect.y-(-173.9-217))*52/434);
   }else{
-   near(r.core.x0,200+(5508.5-9773*.851/2+t.coreSourceRect.x*.851-5311.75)*90/376.5);
-   near(r.core.y0,100+(7223-5183*.851/2+t.coreSourceRect.y*.851-2713)*52/217);
+   near(r.core.x0,200+(5500-5600.57*.8+t.coreSourceRect.x*.8-5311.75)*90/376.5);
+   near(r.core.y0,100+(5100-3427.28*.8+t.coreSourceRect.y*.8-2713)*52/217);
   }
   const shifted=place(1325,-550,90,52)[i];near(shifted.x0-r.x0,1125);near(shifted.y0-r.y0,-650);
   for(let j=0;j<rects.length;j++){
@@ -40,7 +40,7 @@ for(const district of ['d1','main']){
   }
  }
 }
-assert(total<3_000_000);console.log(`PASS shared atlas geometry, neighbour gutters, pixel-aligned seam coverage, alpha/SHA256, 23 unique frames / 2 URLs / ${total} bytes`);
+assert(total<4_000_000);console.log(`PASS shared atlas geometry, neighbour gutters, pixel-aligned seam coverage, alpha/SHA256, 54 unique frames / 2 URLs / ${total} bytes`);
 // Смена района удаляет старые DOM-куски, но не сбрасывает кэш неизменившейся карты.
 const canvas=read('src/web/client/src/components/CityActionsCanvas.tsx');
 const a=canvas.indexOf('    if (s.layerMapKey !== loadKey)'),b=canvas.indexOf('    s.roadMap =',a);assert(a>=0&&b>a);
