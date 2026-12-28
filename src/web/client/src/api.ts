@@ -76,16 +76,16 @@ export const api = {
   inventory: () => req<{ ok: boolean; byAccount: Record<string, InventoryItem[]>; accIdByName: Record<string, number>; accValues: Record<string, { coins: number; crystals: number }> }>('/api/inventory'),
 
   // fortune
-  fortuneLog: (date: string) =>
-    req<{ ok: boolean; rows: FortuneRow[] }>(`/api/fortune-log?date=${date}`),
-  fortuneCanDrawAll: () =>
-    req<{ ok: boolean; results: FortuneCanDrawResult[] }>('/api/fortune/can-draw-all'),
-  fortuneStatusStored: () =>
-    req<{ ok: boolean; results: FortuneCanDrawResult[] }>('/api/fortune/status'),
-  fortuneSpinAll: (expectedCosts: Record<number, number>) =>
-    req<{ ok: boolean; results: { name: string; ok: boolean; spins?: number; crystals_spent?: number; reward?: unknown; error?: string }[] }>('/api/fortune/spin-all', post({ expected_costs: expectedCosts })),
-  fortuneSpin: (accountId: number, expectedCost: number) =>
-    req<{ ok: boolean; spins?: number; crystals_spent?: number; results?: unknown[]; can_draw?: FortuneCanDrawResult; crystals_remaining?: number; error?: string }>('/api/fortune/spin', post({ account_id: accountId, expected_cost: expectedCost })),
+  fortuneLog: (date: string, wheel: string) =>
+    req<{ ok: boolean; rows: FortuneRow[] }>(`/api/fortune-log?date=${date}&wheel=${wheel}`),
+  fortuneCanDrawAll: (wheel: string) =>
+    req<{ ok: boolean; results: FortuneCanDrawResult[] }>(`/api/fortune/can-draw-all?wheel=${wheel}`),
+  fortuneStatusStored: (wheel: string) =>
+    req<{ ok: boolean; results: FortuneCanDrawResult[] }>(`/api/fortune/status?wheel=${wheel}`),
+  fortuneSpinAll: (expectedCosts: Record<number, number>, wheel: string) =>
+    req<{ ok: boolean; results: { name: string; ok: boolean; spins?: number; crystals_spent?: number; reward?: unknown; error?: string }[] }>('/api/fortune/spin-all', post({ expected_costs: expectedCosts, wheel })),
+  fortuneSpin: (accountId: number, expectedCost: number, wheel: string) =>
+    req<{ ok: boolean; spins?: number; crystals_spent?: number; results?: unknown[]; can_draw?: FortuneCanDrawResult; crystals_remaining?: number; error?: string }>('/api/fortune/spin', post({ account_id: accountId, expected_cost: expectedCost, wheel })),
 
   // daily
   dailyRewards: () => req<{ ok: boolean; accounts: DailyRewardAccount[] }>('/api/daily'),

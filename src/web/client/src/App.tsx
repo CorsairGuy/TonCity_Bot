@@ -125,7 +125,7 @@ const PAGE_GROUP: Record<string, string> = {
   'long-night-calendar':'long-night', 'long-night-tasks':'long-night', 'long-night-rewards':'long-night', 'long-night-shop':'long-night', 'long-night-island':'long-night', 'long-night-rating':'long-night',
   inventory: 'storage', policies: 'storage',
   reserve: 'reserve',
-  fortune: 'fortune',
+  fortune: 'fortune', 'fortune-grand': 'fortune',
   wordle: 'fortress', minesweeper: 'fortress', sudoku: 'fortress', quiz: 'fortress', game2048: 'fortress',
   journey: 'profile', achievements: 'profile', promocodes: 'profile',
   'daily': 'tasks', 'daily-ads': 'tasks',
@@ -278,7 +278,7 @@ function SidebarNav({ open, onClose }: { open: boolean; onClose: () => void }) {
         )}
 
         {group('fortune', 'Павильон удачи', StarIcon,
-          <>{item('fortune', 'Колесо Фортуны', SyncIcon)}</>
+          <>{item('fortune', 'Колесо дня', SyncIcon)}{item('fortune-grand', 'Большое колесо', StarIcon)}</>
         )}
 
         {group('fortress', 'Оплот Мудрости', LightBulbIcon,
@@ -424,7 +424,8 @@ export default function App() {
           <Route path="/accounts"        element={<Accounts />} />
           <Route path="/inventory"       element={<Inventory />} />
           <Route path="/policies"        element={<Policies />} />
-          <Route path="/fortune"         element={<Fortune />} />
+          <Route path="/fortune" element={<Fortune key="daily" wheel="daily" />} />
+          <Route path="/fortune-grand" element={<Fortune key="grand" wheel="grand" />} />
           <Route path="/daily"           element={<Daily />} />
           <Route path="/daily-ads"       element={<DailyAds />} />
           <Route path="/dailyads"        element={<DailyAds />} />

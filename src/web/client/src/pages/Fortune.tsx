@@ -111,14 +111,14 @@ function SpinStatusCell({ info }: { info: FortuneCanDrawResult | undefined }) {
   );
 }
 
-export function Fortune() {
+export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   const narrow = useNarrow();
   const ask = useAsk();
   const [rows, setRows] = useState<FortuneRow[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [canDrawMap, setCanDrawMap] = useState<Map<number, FortuneCanDrawResult>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [loadingCanDraw, setLoadingCanDraw] = useResumableRefresh('fortuneCanDrawAll', () => loadCanDraw());
+  const [loadingCanDraw, setLoadingCanDraw] = useResumableRefresh('fortuneCanDrawAll:' + wheel, () => loadCanDraw());
   const [spinningAll, setSpinningAll] = useState(false);
   const [spinningId, setSpinningId] = useState<number | null>(null);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -129,14 +129,14 @@ export function Fortune() {
   const loadCanDraw = useCallback(async () => {
     setLoadingCanDraw(true);
     try {
-      const d = await api.fortuneCanDrawAll();
+      const d = await api.fortuneCanDrawAll(wheel);
       if (d.ok) {
         const m = new Map<number, FortuneCanDrawResult>();
         for (const r of d.results) m.set(r.id, r);
         setCanDrawMap(m);
       }
     } finally { setLoadingCanDraw(false); }
-  }, []);
+  }, [wheel]);
 
   // ответ за прежнюю дату (быстро листали календарь) не должен затирать выбранную
   const dateRef = useRef(date);
@@ -145,7 +145,7 @@ export function Fortune() {
     setLoading(true);
     try {
       const [res, accs] = await Promise.all([
-        api.fortuneLog(d),
+        api.fortuneLog(d, wheel),
         api.accounts(),
       ]);
       if (d !== dateRef.current) return;
@@ -153,20 +153,20 @@ export function Fortune() {
       // только аккаунты, у которых на карте есть Павильон удачи (здания берутся из /progress/)
       if (accs.ok) setAccounts(accs.accounts.filter(a => a.hasToken && a.buildings?.includes('fortune')));
     } finally { setLoading(false); }
-  }, [date]);
+  }, [date, wheel]);
 
   useEffect(() => { load(); }, [date, load]);
   // при открытии подгружаем СОХРАНЁННЫЙ статус из БД (без обращения к игре); живой — только по кнопке
   useEffect(() => {
     if (!isToday) { setCanDrawMap(new Map()); return; }
-    api.fortuneStatusStored().then(d => {
+    api.fortuneStatusStored(wheel).then(d => {
       if (d.ok) {
         const m = new Map<number, FortuneCanDrawResult>();
         for (const r of d.results) m.set(r.id, r);
         setCanDrawMap(m);
       }
     }).catch(() => {});
-  }, [isToday]);
+  }, [isToday, wheel]);
 
   const spinAll = async () => {
     const eligible = [...canDrawMap.values()].filter(x => x.ok && x.can_draw && (x.cost === 0 || x.crystals >= x.cost));
@@ -176,7 +176,7 @@ export function Fortune() {
     const costs = Object.fromEntries(eligible.map(x => [x.id,x.cost]));
     setSpinningAll(true);
     try {
-      const d = await api.fortuneSpinAll(costs);
+      const d = await api.fortuneSpinAll(costs, wheel);
       if (d.ok) {
         const ok = d.results.filter(x => x.ok).length;
         const fail = d.results.filter(x => !x.ok).length;
@@ -200,7 +200,7 @@ export function Fortune() {
     if (info.cost > 0 && !await ask("Платное вращение", `Потратить ${info.cost} алмазов для ${acc.name}?`)) return;
     setSpinningId(acc.id);
     try {
-      const r = await api.fortuneSpin(acc.id, info.cost);
+      const r = await api.fortuneSpin(acc.id, info.cost, wheel);
       if (r.ok) {
         showFlash(
           r.spins
@@ -253,7 +253,7 @@ export function Fortune() {
 
   return (
     <Box sx={{ p: 3 }}>
-      <PageHeader title="Колесо фортуны" actions={<>
+      <PageHeader title={wheel === 'grand' ? 'Большое колесо' : 'Колесо дня'} actions={<>
         <TextInput type="date" aria-label="Дата" value={date} onChange={e => e.target.value && setDate(e.target.value)} sx={{ width: 150 }} />
         {isToday && (
           <>

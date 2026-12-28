@@ -104,6 +104,7 @@ interface DrawItem { x0: number; y0: number; x1: number; y1: number; z?: 0 | 1 |
 interface Chunk { el: HTMLCanvasElement; ver: number }
 // карта всех городов: сетка, дороги и закрытые секции уже в общих координатах
 export interface WorldLayout {
+  kind?: 'long-night';
   coordsList: { x: number; y: number }[]; roadMap: Record<string, { asset: string; big?: boolean }>; lockedCells: Map<string, string>;
   cityAt: (gx: number, gy: number) => number;
   regions: { gx: number; gy: number; span: number }[];   // квадрат каждого города в сетке, по номеру города
@@ -711,6 +712,16 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     const underForest = s.underForest;
     const emitIsland = (P: Part, gx: number, gy: number, c?: number) => {
       if (s.type !== 'city') return;
+      if (world?.kind === 'long-night') {
+        const origin=isoToScreen(gx+5-s.x0,gy+5-s.y0);
+        const x=origin.x+TW/2-1992.5*TW/376, y=origin.y+TH/2-1328*TH/217.08;
+        const w=3985*TW/376, h=2789*TH/217.08;
+        for(const id of ['ln_ground_0','ln_ground_1']){
+          P.want.push([id,w]);
+          P.items.push({x0:x,y0:y,x1:x+w,y1:y+h,c,z:0,draw:(ctx,r)=>{drawSprite(ctx,id,w,r,x,y,w,h)}});
+        }
+        return;
+      }
       const origin = isoToScreen(gx - s.x0, gy - s.y0);
       for (const box of (s.district === 'd1' ? d1IslandRects : mainIslandRects)(origin.x, origin.y, TW, TH)) {
         const w = box.x1 - box.x0, h = box.y1 - box.y0;
@@ -773,7 +784,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           // ночью — горящие окна и подсветка поверх перекрашенного спрайта
           else if (ok && s.ph && !underConstruction) drawBuildingLights(ctx, s.ph, spriteId, s.lit.get(key) ?? 0, spriteTargetW(dw), r, dx, dy, dw, dh);
         } });
-      } else if (valid) {
+      } else if (valid && world?.kind !== 'long-night') {
         const empSp = s.spriteMap[s.groundSprite];
         const RS = 1.025, dw = TW * RS;
         const dh0 = empSp ? empSp.frame.h * TW / 753 : TH, dh = dh0 * RS;
@@ -784,7 +795,9 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           if (!drawSprite(ctx, s.groundSprite, dw, r, dx, dy, dw, dh)) drawTile(ctx, sx, sy, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.18)');
         } });
       } else {
-        const rawEnv = s.roadMap[`${gx}_${gy}`] || null;
+        const rawEnv0 = s.roadMap[`${gx}_${gy}`] || null;
+        // В зимнем атласе лес уже является частью острова. Старые деревья перекрывают его.
+        const rawEnv = type === 'city' && district === 'main' && rawEnv0?.asset.startsWith('forest') ? null : rawEnv0;
         const winterId = rawEnv && type === 'city' && district === 'main' ? `winter_${rawEnv.asset}` : '';
         const env = rawEnv && s.spriteMap[winterId] ? {...rawEnv, asset:winterId} : rawEnv;
         const envSp = env ? s.spriteMap[env.asset] : null;
