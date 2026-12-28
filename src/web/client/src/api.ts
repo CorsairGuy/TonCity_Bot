@@ -79,7 +79,7 @@ export const api = {
   fortuneLog: (date: string, wheel: string) =>
     req<{ ok: boolean; rows: FortuneRow[] }>(`/api/fortune-log?date=${date}&wheel=${wheel}`),
   fortuneCanDrawAll: (wheel: string) =>
-    req<{ ok: boolean; results: FortuneCanDrawResult[] }>(`/api/fortune/can-draw-all?wheel=${wheel}`),
+    req<{ ok: boolean; error?: string; results: FortuneCanDrawResult[] }>(`/api/fortune/can-draw-all?wheel=${wheel}`),
   fortuneStatusStored: (wheel: string) =>
     req<{ ok: boolean; results: FortuneCanDrawResult[] }>(`/api/fortune/status?wheel=${wheel}`),
   fortuneSpinAll: (expectedCosts: Record<number, number>, wheel: string) =>

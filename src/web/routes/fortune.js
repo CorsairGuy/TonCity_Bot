@@ -32,17 +32,42 @@ module.exports=function(app,ctx){
     return {can_draw:d.spins>d.made,cost:d.price,spins_made:d.made};
   };
   const fortuneToday=()=>new Date().toISOString().slice(0,10);
-  async function saveFortuneStatus(accId,accName,cd,crystals){
+  async function saveFortuneStatus(accId,accName,cd,crystals,wheel='daily'){
     try{
-      const{FortuneStatus}=require('../../db/index');
+      const{FortuneStatus,seq}=require('../../db/index');
+      if(wheel==='grand'){
+        const data={account:accName,...cd,crystals:crystals??0,status_date:fortuneToday()};
+        await seq.query('INSERT INTO game_extra_cache (account_id,kind,ref,data,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data),updated_at=VALUES(updated_at)',{replacements:[accId,'fortune_status',wheel,JSON.stringify(data),new Date()]});
+        return;
+      }
       await FortuneStatus.upsert({account_id:accId,account:accName,can_draw:cd?.can_draw?1:0,cost:cd?.cost??0,spins_made:cd?.spins_made??0,crystals:crystals??0,status_date:fortuneToday(),updated_at:new Date()},{conflictFields:['account_id']});
     }catch(_){}
+  }
+
+  async function saveFortuneState(acc,state,crystals){
+    for(const wheel of ['daily','grand']){
+      let cd;
+      try{cd=toStatus(state,wheel);}catch(_){continue;}
+      await saveFortuneStatus(acc.id,acc.name,cd,crystals,wheel);
+    }
   }
 
   // сохранённый статус из БД (без обращения к игре) — для отображения при загрузке страницы
   app.get('/api/fortune/status',async(req,res)=>{
     try{
-      if(req.query.wheel==='grand')return res.json({ok:true,results:[]});
+      if(req.query.wheel==='grand'){
+        const{seq}=require('../../db/index');
+        const{QueryTypes}=require('sequelize');
+        const rows=await seq.query('SELECT account_id,data,updated_at FROM game_extra_cache WHERE kind=? AND ref=?',{replacements:['fortune_status','grand'],type:QueryTypes.SELECT});
+        const results=[];
+        for(const row of rows){
+          try{
+            const d=JSON.parse(row.data);
+            if(d.status_date===fortuneToday()&&typeof d.can_draw==='boolean'&&Number.isFinite(d.cost)&&Number.isFinite(d.spins_made))results.push({id:row.account_id,name:d.account,ok:true,can_draw:d.can_draw,cost:d.cost,spins_made:d.spins_made,crystals:Number(d.crystals)||0});
+          }catch(_){}
+        }
+        return res.json({ok:true,results});
+      }
       const{FortuneStatus}=require('../../db/index');
       const rows=await FortuneStatus.findAll();
       const t=fortuneToday();
@@ -66,7 +91,7 @@ module.exports=function(app,ctx){
             const state=await gameApi.get('/fortune-pavilion/');
             const cd=toStatus(state,wheel);
             const crystals=parseFloat(acc.crystals)||0;
-            if(wheel==='daily')await saveFortuneStatus(acc.id,acc.name,cd,crystals);
+            await saveFortuneState(acc,state,crystals);
             return{id:acc.id,name:acc.name,ok:true,can_draw:cd?.can_draw??false,cost:cd?.cost??0,spins_made:cd?.spins_made??0,crystals};
           }catch(e){return{id:acc.id,name:acc.name,ok:false,error:String(e.message),can_draw:false,cost:0,spins_made:0,crystals:parseFloat(acc.crystals)||0};}
         }));
@@ -103,8 +128,9 @@ module.exports=function(app,ctx){
         }
       }
       if(crystalsSpent>0)await acc.update({crystals:Math.max(0,accCrystals-crystalsSpent)});
-      const finalCd=toStatus(await gameApi.get('/fortune-pavilion/'),wheel);
-      if(wheel==='daily')await saveFortuneStatus(acc.id,acc.name,finalCd,Math.max(0,accCrystals-crystalsSpent));
+      const finalState=await gameApi.get('/fortune-pavilion/');
+      const finalCd=toStatus(finalState,wheel);
+      await saveFortuneState(acc,finalState,Math.max(0,accCrystals-crystalsSpent));
       res.json({ok:true,spins:spins.length,crystals_spent:crystalsSpent,results:spins,can_draw:finalCd,crystals_remaining:Math.max(0,accCrystals-crystalsSpent)});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
@@ -141,8 +167,8 @@ module.exports=function(app,ctx){
           }
           if(crystalsSpent>0)await acc.update({crystals:Math.max(0,accCrystals-crystalsSpent)});
           // сохраняем актуальный статус (после прокрута перезапрашиваем, иначе берём исходный)
-          const finalCd=spins.length?await gameApi.get('/fortune-pavilion/').then(v=>toStatus(v,wheel)).catch(()=>cd):cd;
-          if(wheel==='daily')await saveFortuneStatus(acc.id,acc.name,finalCd,Math.max(0,accCrystals-crystalsSpent));
+          const finalState=spins.length?await gameApi.get('/fortune-pavilion/').catch(()=>null):state;
+          if(finalState)await saveFortuneState(acc,finalState,Math.max(0,accCrystals-crystalsSpent));
           results.push({name:acc.name,ok:true,spins:spins.length,crystals_spent:crystalsSpent,reward:spins[0]?.reward});
         }catch(e){results.push({name:acc.name,ok:false,error:midErr(e)});}
       }

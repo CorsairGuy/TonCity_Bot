@@ -1,16 +1,21 @@
 'use strict';
 const assert=require('node:assert/strict'),Module=require('node:module');
-const routes={},logs=[],calls=[];
+const routes={},logs=[],calls=[],cache=new Map();let reads=0;
 const state={daily:{price:0,spins:2,made:0,board:[{key:'d',item_id:15,amount:2}]},grand:{price:12,spins:1,made:0,board:[{key:'g',crystals:7}]}};
 const account={id:1,name:'Тест',access_token:'token',crystals:100,special_buildings:'fortune',update:async()=>{}};
-const db={Account:{findByPk:async()=>account,findAll:async()=>[account]},FortuneLog:{create:async x=>logs.push(x)},FortuneStatus:{upsert:async()=>{},findAll:async()=>[]}};
-const game={get:async()=>state,post:async(path,body)=>{calls.push({path,body});return {prize:body.wheel==='grand'?'g':'d'}}};
-const old=Module._load;Module._load=function(id,parent,...rest){if(id==='../../db/index')return db;if(id==='../lib/opRegistry')return{run:async(_,f)=>f()};if(id==='../../api/client')return function(){};if(id==='sequelize')return{Op:{between:Symbol('between')}};if(id==='../../utils/logger')return{};return old.call(this,id,parent,...rest)};
+const db={seq:{query:async(sql,opts)=>{if(sql.startsWith('INSERT')){cache.set(opts.replacements[0],opts.replacements[3]);return}return [...cache].map(([account_id,data])=>({account_id,data}))}},Account:{findByPk:async()=>account,findAll:async()=>[account]},FortuneLog:{create:async x=>logs.push(x)},FortuneStatus:{upsert:async()=>{},findAll:async()=>[]}};
+const game={get:async()=>{reads++;return state},post:async(path,body)=>{calls.push({path,body});return {prize:body.wheel==='grand'?'g':'d'}}};
+const old=Module._load;Module._load=function(id,parent,...rest){if(id==='../../db/index')return db;if(id==='../lib/opRegistry')return{run:async(_,f)=>f()};if(id==='../../api/client')return function(){};if(id==='sequelize')return{Op:{between:Symbol('between')},QueryTypes:{SELECT:'SELECT'}};if(id==='../../utils/logger')return{};return old.call(this,id,parent,...rest)};
 require('../../src/web/routes/fortune')({get:(p,f)=>routes['GET '+p]=f,post:(p,f)=>routes['POST '+p]=f},{apiForAcc:()=>game,midErr:e=>e.message});Module._load=old;
-async function request(path,body){let code=200,out;const res={status(n){code=n;return this},json(x){out=x;return this}};await routes[path]({body,query:{}},res);return{code,out}}
-(async()=>{Module._load=function(id,parent,...rest){if(id==='../../db/index')return db;if(id==='../../api/client')return function(){};if(id==='sequelize')return{Op:{between:Symbol('between')}};return old.call(this,id,parent,...rest)};
- let r=await request('POST /api/fortune/spin',{account_id:1,wheel:'grand',expected_cost:11});assert.equal(r.code,409);assert.equal(calls.length,0);
- r=await request('POST /api/fortune/spin',{account_id:1,wheel:'grand',expected_cost:12});assert.equal(r.out.spins,1);assert.deepEqual(calls[0].body,{wheel:'grand',price:12});assert.deepEqual(JSON.parse(logs[0].reward),{type:'crystals',amount:7,prize:'g',wheel:'grand'});
+async function request(path,body,query={}){let code=200,out;const res={status(n){code=n;return this},json(x){out=x;return this}};await routes[path]({body,query},res);return{code,out}}
+(async()=>{Module._load=function(id,parent,...rest){if(id==='../../db/index')return db;if(id==='../../api/client')return function(){};if(id==='sequelize')return{Op:{between:Symbol('between')},QueryTypes:{SELECT:'SELECT'}};return old.call(this,id,parent,...rest)};
+ let r=await request('GET /api/fortune/status',null,{wheel:'grand'});assert.deepEqual(r.out.results,[]);assert.equal(reads,0);
+ r=await request('GET /api/fortune/can-draw-all',null,{wheel:'grand'});assert.equal(r.out.results[0].cost,12);assert.equal(reads,1);
+ r=await request('GET /api/fortune/status',null,{wheel:'grand'});assert.equal(r.out.results[0].cost,12);assert.equal(reads,1);
+ r=await request('GET /api/fortune/status',null,{wheel:'grand'});assert.equal(r.out.results[0].name,'Тест');assert.equal(reads,1);
+ const cached=JSON.parse(cache.get(1));cache.set(1,JSON.stringify({...cached,status_date:'2000-01-01'}));r=await request('GET /api/fortune/status',null,{wheel:'grand'});assert.deepEqual(r.out.results,[]);assert.equal(reads,1);
+ r=await request('POST /api/fortune/spin',{account_id:1,wheel:'grand',expected_cost:11});assert.equal(r.code,409);assert.equal(calls.length,0);
+ r=await request('POST /api/fortune/spin',{account_id:1,wheel:'grand',expected_cost:12});assert.equal(r.out.spins,1);assert.deepEqual(calls[0].body,{wheel:'grand',price:12});assert.equal(JSON.parse(cache.get(1)).cost,12);assert.deepEqual(JSON.parse(logs[0].reward),{type:'crystals',amount:7,prize:'g',wheel:'grand'});
  r=await request('POST /api/fortune/spin',{account_id:1,wheel:'daily',expected_cost:0});assert.equal(r.out.spins,1);assert.equal(JSON.parse(logs[1].reward).item_id,15);
  r=await request('POST /api/fortune/spin-all',{wheel:'grand',expected_costs:{1:12}});assert.equal(r.out.results[0].spins,1);assert.deepEqual(calls[2].body,{wheel:'grand',price:12});
  r=await request('POST /api/fortune/spin-all',{wheel:'grand',expected_costs:{1:11}});assert.equal(r.out.results[0].spins,0);assert.equal(calls.length,3);console.log('PASS fortune: daily/grand, reward and price confirmation');

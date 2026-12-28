@@ -116,7 +116,7 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [canDrawMap, setCanDrawMap] = useState<Map<number, FortuneCanDrawResult>>(new Map());
   const [loading, setLoading] = useState(true);
-  const [loadingCanDraw, setLoadingCanDraw] = useResumableRefresh('fortuneCanDrawAll:' + wheel, () => loadCanDraw());
+  const [loadingCanDraw, setLoadingCanDraw] = useResumableRefresh('fortuneCanDrawAll:' + wheel, () => loadCachedStatus());
   const [spinningAll, setSpinningAll] = useState(false);
   const [spinningId, setSpinningId] = useState<number | null>(null);
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
@@ -124,7 +124,18 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
 
   const isToday = date === new Date().toISOString().slice(0, 10);
 
+  const statusRequest = useRef(0);
+  const loadCachedStatus = useCallback(async () => {
+    const request = ++statusRequest.current;
+    try {
+      const d = await api.fortuneStatusStored(wheel);
+      if (request !== statusRequest.current) return;
+      if (d.ok) setCanDrawMap(new Map(d.results.map(r => [r.id, r])));
+    } catch { /* сохранённый статус пока недоступен */ }
+  }, [wheel]);
+
   const loadCanDraw = useCallback(async () => {
+    ++statusRequest.current;
     setLoadingCanDraw(true);
     try {
       const d = await api.fortuneCanDrawAll(wheel);
@@ -132,9 +143,12 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
         const m = new Map<number, FortuneCanDrawResult>();
         for (const r of d.results) m.set(r.id, r);
         setCanDrawMap(m);
+      } else {
+        setCanDrawMap(new Map());
+        showFlash(d.error ?? 'Не удалось обновить статус колеса', false);
       }
     } finally { setLoadingCanDraw(false); }
-  }, [wheel]);
+  }, [wheel, showFlash]);
 
   // ответ за прежнюю дату (быстро листали календарь) не должен затирать выбранную
   const dateRef = useRef(date);
@@ -154,17 +168,11 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
   }, [date, wheel]);
 
   useEffect(() => { load(); }, [date, load]);
-  // при открытии подгружаем СОХРАНЁННЫЙ статус из БД (без обращения к игре); живой — только по кнопке
   useEffect(() => {
-    if (!isToday) { setCanDrawMap(new Map()); return; }
-    api.fortuneStatusStored(wheel).then(d => {
-      if (d.ok) {
-        const m = new Map<number, FortuneCanDrawResult>();
-        for (const r of d.results) m.set(r.id, r);
-        setCanDrawMap(m);
-      }
-    }).catch(() => {});
-  }, [isToday, wheel]);
+    if (isToday) void loadCachedStatus();
+    else setCanDrawMap(new Map());
+    return () => { ++statusRequest.current; };
+  }, [isToday, loadCachedStatus]);
 
   const spinAll = async () => {
     const eligible = [...canDrawMap.values()].filter(x => x.ok && x.can_draw && (x.cost === 0 || x.crystals >= x.cost));
@@ -184,7 +192,7 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
             : `Прокручено: ${ok} аккаунтов, ${totalSpins} вращений${totalCrystals > 0 ? `, потрачено ${totalCrystals} 💎` : ''}${fail ? `, ошибок: ${fail}` : ''}`,
           totalSpins > 0
         );
-        await Promise.all([load(), loadCanDraw()]);
+        await Promise.all([load(), loadCachedStatus()]);
       }
     } catch (e: unknown) { showFlash(String(e), false); }
     finally { setSpinningAll(false); }
@@ -266,7 +274,7 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
               leadingVisual={SyncIcon}
               loading={spinningAll}
               onClick={spinAll}
-              disabled={spinningAll || accounts.length === 0 || (canDrawMap.size > 0 && availableCount === 0)}
+              disabled={loadingCanDraw || spinningAll || accounts.length === 0 || (canDrawMap.size > 0 && availableCount === 0)}
             >
               Крутить всем{availableCount > 0 && <CounterLabel sx={{ ml: 1, bg: 'white', color: 'success.fg' }}>{availableCount}</CounterLabel>}
             </Button>
@@ -337,7 +345,7 @@ export function Fortune({wheel='daily'}: {wheel?: 'daily' | 'grand'}) {
                   const known = info?.ok === true;          // статус загружен для этого аккаунта
                   const canSpin = !known || info!.can_draw === true;
                   const hasCrystals = !known || info!.cost === 0 || info!.crystals >= info!.cost;
-                  const disabled = !canAct || isSpinning || spinningAll || (known && (!info!.can_draw || !hasCrystals));
+                  const disabled = !canAct || loadingCanDraw || isSpinning || spinningAll || (known && (!info!.can_draw || !hasCrystals));
 
                   let label = spunToday.has(row.name) ? 'Ещё раз' : 'Крутить';
                   if (known && !info!.can_draw) label = 'Исчерпано';
