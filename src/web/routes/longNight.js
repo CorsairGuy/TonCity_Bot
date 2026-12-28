@@ -1,15 +1,24 @@
 'use strict';
 module.exports=function(app,{makeApiForAccount,midErr}){
   const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard'};
+  // Повторное открытие страницы делит уже выполняемый GET острова, а не ставит второй запрос в общую очередь.
+  const islandReads=new Map();
+  async function readIsland(accountId){
+    let pending=islandReads.get(accountId);
+    if(!pending){pending=(async()=>{const api=await makeApiForAccount(accountId);return api.get(paths.island)})();islandReads.set(accountId,pending);}
+    try{return await pending}finally{if(islandReads.get(accountId)===pending)islandReads.delete(accountId)}
+  }
   app.get('/api/long-night/:accountId/:section',async(req,res)=>{
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
-      const api=await makeApiForAccount(req.params.accountId);res.json({ok:true,data:await api.get(path)});
+      const data=req.params.section==='island'?await readIsland(req.params.accountId):await (await makeApiForAccount(req.params.accountId)).get(path);
+      res.json({ok:true,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/:accountId/claim',async(req,res)=>{
     try{const b=req.body||{};if(!['window','day','all','lights','road'].includes(b.kind)&&!(/^[a-z][a-z0-9_]{0,80}$/.test(b.kind||'')))return res.status(400).json({ok:false,error:'Некорректная награда'});
       const api=await makeApiForAccount(req.params.accountId);const result=await api.post('/long-night/claim',b);res.json({ok:true,result});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+    finally{islandReads.delete(req.params.accountId);}
   });
   app.post('/api/long-night/:accountId/island/:action',async(req,res)=>{
     const action=req.params.action;
@@ -45,6 +54,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       }
       const result=await api.post('/long-night/island/'+action,body);res.json({ok:true,result});}
     catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+    finally{islandReads.delete(req.params.accountId);}
   });
   app.post('/api/long-night/:accountId/buy',async(req,res)=>{
     try{const {offer,amount,expected_price}=req.body||{};if(!Number.isInteger(offer)||!Number.isInteger(amount)||amount<1)return res.status(400).json({ok:false,error:'Некорректная покупка'});

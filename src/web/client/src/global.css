@@ -119,7 +119,8 @@ body {
   width: 16px; height: 16px; flex-shrink: 0;
 }
 .nav-arrow { width: 16px; height: 16px; flex-shrink: 0; }
-.nav-item:hover  { color: var(--fg); background: var(--accent-dim); }
+.nav-item:disabled, .nav-item:disabled:hover { opacity: .48; cursor: not-allowed; color: var(--fg-muted); background: none; }
+.nav-item:hover:not(:disabled)  { color: var(--fg); background: var(--accent-dim); }
 .nav-item.active { color: var(--fg); background: var(--accent-mid); }
 .nav-item i.mdi  { color: var(--fg-subtle); }
 .nav-item.active i.mdi { color: var(--fg); }

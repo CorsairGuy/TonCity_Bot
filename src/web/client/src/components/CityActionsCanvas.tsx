@@ -108,7 +108,7 @@ export interface WorldLayout {
   litCells?: Set<string>;
   coordsList: { x: number; y: number }[]; roadMap: Record<string, { asset: string; big?: boolean }>; lockedCells: Map<string, string>;
   cityAt: (gx: number, gy: number) => number;
-  regions: { gx: number; gy: number; span: number }[];   // квадрат каждого города в сетке, по номеру города
+  regions: { gx: number; gy: number; span: number; hidden?: boolean }[];   // квадрат каждого города в сетке, по номеру города
 }
 export interface MapCamera { gx: number; gy: number; tile: number; key: number; animate?: boolean }
 export interface MapView { cx: number; cy: number; tile: number; W: number; H: number }
@@ -275,6 +275,7 @@ interface Props {
   minScale?: number;
   camera?: MapCamera | null;            // поставить клетку в центр экрана с шириной клетки tile (новый key — новый наезд)
   onCameraCancel?: () => void;         // ручной ввод прервал программный наезд
+  loadTimeoutMs?: number;              // предел ожидания атласов перед показом частичной карты
   externalLoader?: boolean;           // страница накрывает карту своим стартовым лоадером
   onLoadState?: (state: MapLoadState | null) => void; // null — первый видимый кадр уже отрисован
   onView?: (v: MapView) => void;        // центр экрана в клетках сетки и ширина клетки, после каждого сдвига
@@ -347,7 +348,7 @@ function MapLoadOverlay({ tick, runKey, onState, external = false }: { tick: () 
   );
 }
 
-export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, mode, validSet, pickedSet, targets, queue, globalPlan, catalog, onPick, sections, unlockedSections, onUnlockCell, focusSet, dayNight = 'day', onZoomOut, world, minScale, camera, onView, onLoadState, externalLoader, onCameraCancel, fills, regions, onTap, onHoverCell }: Props) {
+export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, mode, validSet, pickedSet, targets, queue, globalPlan, catalog, onPick, sections, unlockedSections, onUnlockCell, focusSet, dayNight = 'day', onZoomOut, world, minScale, camera, onView, onLoadState, externalLoader, loadTimeoutMs = LOAD_MAX_MS, onCameraCancel, fills, regions, onTap, onHoverCell }: Props) {
   const onZoomOutRef = useRef(onZoomOut);
   onZoomOutRef.current = onZoomOut;
   const cb = useRef({ onView, onTap, onHoverCell, onCameraCancel });
@@ -482,7 +483,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     wantKeys: [] as { id: string; tw: number; url: string }[],
     // карта всех городов
     cityAt: null as ((gx: number, gy: number) => number) | null,
-    regions: [] as { gx: number; gy: number; span: number }[],
+    regions: [] as { gx: number; gy: number; span: number; hidden?: boolean }[],
     cityParts: [] as any[],
     fullList: true,
     underForest: new Set<string>(),
@@ -717,7 +718,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         const origin=isoToScreen(gx+5-s.x0,gy+5-s.y0);
         const x=origin.x+TW/2-1992.5*TW/376, y=origin.y+TH/2-1328*TH/217.08;
         const w=3985*TW/376, h=2789*TH/217.08;
-        for(const id of ['ln_ground_dark_0','ln_ground_dark_1']){
+        for(const id of ['ln_ground_0','ln_ground_1']){
           P.want.push([id,w]);
           P.items.push({x0:x,y0:y,x1:x+w,y1:y+h,c,z:0,draw:(ctx,r)=>{drawSprite(ctx,id,w,r,x,y,w,h)}});
         }
@@ -769,6 +770,13 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         const dx = sx - (dw - TW) / 2, dy = sy + TH - dh;
         want.push([spriteId, dw]);
         const key = `${gx}_${gy}`;
+        // Ночные окна и огни острова — отдельный прозрачный слой поверх тонированного здания.
+        const treeLight = spriteId.match(/^ln_great_tree_lit_([0-3])$/);
+        const suffix = spriteId === 'ln_lantern' ? '__Glow' : spriteId === 'ln_bakery' ? '__Fire' :
+          spriteId === 'ln_b_rink' || spriteId === 'ln_b_bandstand' ? '__Lights' : '__Windows';
+        const eventLight = world?.kind === 'long-night' && (treeLight || spriteId === 'ln_lantern' || world.litCells?.has(key))
+          ? (treeLight ? `ln_great_tree_glow_${treeLight[1]}` : `${spriteId}${suffix}`) : '';
+        if (s.nightOn && eventLight && s.spriteMap[eventLight]) want.push([eventLight, dw]);
         const box = { x0: Math.min(sx, dx), y0: Math.min(sy, dy), x1: Math.max(sx + TW, dx + dw), y1: sy + TH };
         if (!underConstruction) P.itemBox.set(key, box);
         // ночью площадка вырезана из спрайта здания (см. padMask в mapNight.ts): под здание кладётся
@@ -787,7 +795,13 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           if (!ok) drawTile(ctx, sx, sy, cc.fill, cc.stroke, buildingLabel(b.id));
           if (hideAsInapplicable) ctx.globalAlpha = 1;
           // ночью — горящие окна и подсветка поверх перекрашенного спрайта
-          else if (ok && s.ph && !underConstruction) drawBuildingLights(ctx, s.ph, spriteId, s.lit.get(key) ?? 0, spriteTargetW(dw), r, dx, dy, dw, dh);
+          else if (ok && s.ph && !underConstruction) {
+            drawBuildingLights(ctx, s.ph, spriteId, s.lit.get(key) ?? 0, spriteTargetW(dw), r, dx, dy, dw, dh);
+            if (eventLight && s.ph.lamps > 0) {
+              const glow = getPreparedSprite(eventLight, spriteTargetW(dw));
+              if (glow) { ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.globalAlpha = s.ph.lamps; ctx.drawImage(pickMip(glow, dw * r), dx, dy, dw, dh); ctx.restore(); }
+            }
+          }
         } });
       } else if (valid && world?.kind !== 'long-night') {
         const empSp = s.spriteMap[s.groundSprite];
@@ -878,7 +892,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     const changed: { c: number; old: Part['box']; box: Part['box'] }[] = [];
     const regions = s.regions;
     // острова, чьи тени лежат на облаках: мировой прямоугольник всей картинки острова
-    s.skyIslands = s.type !== 'city' ? [] : (s.cityAt && regions.length ? regions.map(rg => [rg.gx, rg.gy]) : [[0, 0]]).map(([gx, gy]) => {
+    s.skyIslands = s.type !== 'city' ? [] : (s.cityAt && regions.length ? regions.filter(rg => !rg.hidden).map(rg => [rg.gx, rg.gy]) : [[0, 0]]).map(([gx, gy]) => {
       const o = isoToScreen(gx - s.x0, gy - s.y0), kind = s.district === 'd1' ? 'd1' as const : 'main' as const;
       const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, kind };
       for (const r of (kind === 'd1' ? d1IslandRects : mainIslandRects)(o.x, o.y, TW, TH)) {
@@ -900,8 +914,8 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         const prev = s.cityParts[c];
         if (!full && prev && prev.sig === sig) return prev;
         const P = newPart(sig);
-        emitIsland(P, rg.gx, rg.gy, c);
-        for (let d = 0; d <= 2 * (rg.span - 1); d++) for (let i = 0; i <= d; i++) {
+        if (!rg.hidden) emitIsland(P, rg.gx, rg.gy, c);
+        for (let d = 0; !rg.hidden && d <= 2 * (rg.span - 1); d++) for (let i = 0; i <= d; i++) {
           const j = d - i;
           if (i >= rg.span || j >= rg.span) continue;
           emit(P, rg.gx + i - s.x0, rg.gy + j - s.y0, c);
@@ -1213,9 +1227,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     // запас 2 мировых px: обводка тайла и сглаживание краёв спрайта выходят за bbox на полпикселя
     const wx0 = cx * cw - 2, wy0 = cy * cw - 2, wx1 = (cx + 1) * cw + 2, wy1 = (cy + 1) * cw + 2;
     ctx.setTransform(r, 0, 0, r, -cx * CHUNK, -cy * CHUNK);
-    if (world?.kind === 'long-night') {
-      ctx.fillStyle = '#07122e'; ctx.fillRect(wx0, wy0, wx1 - wx0, wy1 - wy0);
-    } else paintSky(ctx, wx0, wy0, wx1, wy1, s.skyIslands, s.ph);
+    paintSky(ctx, wx0, wy0, wx1, wy1, s.skyIslands, s.ph);
     s.dirty.delete(`${r}:${cx}:${cy}`);
     // дальний зум карты всех городов: каждый город — готовой картинкой; какой ещё нет, кусок дорисуется позже
     if (isCoarse(r)) {
@@ -2234,7 +2246,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     const s = state.current;
     if (!s.loading) return null;
     if (s.loadReady) return { pct: 1, text: 'Отрисовка…' };
-    const timeout = performance.now() - s.loadStart > LOAD_MAX_MS;
+    const timeout = performance.now() - s.loadStart > loadTimeoutMs;
     const at = (x: number) => DATA_SHARE + (1 - DATA_SHARE) * x;
     // спрайты карты ещё не известны: нет sprite-map.json или draw-list ещё ни разу не собран
     if ((s.spriteMapState === 'loading' || (s.listDirty && !s.wantKeys.length)) && !timeout) return { pct: at(0), text: 'Карта спрайтов…' };
@@ -2267,7 +2279,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     // шкала не откатывается назад, если пересборка draw-list добавила спрайтов
     s.loadPct = Math.max(s.loadPct, at(pct));
     return { pct: s.loadPct, text };
-  }, [requestRedraw]);
+  }, [requestRedraw, loadTimeoutMs]);
 
   const cursor = mode !== 'view' ? 'crosshair' : 'grab';
 

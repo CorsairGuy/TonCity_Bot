@@ -1,0 +1,9 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const esbuild=require('../../src/web/client/node_modules/esbuild');
+const source=fs.readFileSync('src/web/client/src/islandLoader.ts','utf8');const ctx={exports:{},module:{exports:{}},AbortController,AbortSignal,setTimeout,clearTimeout,console};ctx.exports=ctx.module.exports;
+let active=0,peak=0;const slow=[];
+ctx.fetch=async(url,{signal})=>{if(url==='/api/accounts')return{ok:true,json:async()=>({ok:true,accounts:Array.from({length:6},(_,i)=>({id:i+1,name:`A${i+1}`,hasToken:true}))})};active++;peak=Math.max(peak,active);const id=Number(url.split('/')[3]);try{if(id===2)await new Promise((resolve,reject)=>{signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});slow.push(resolve)});return{ok:true,json:async()=>({ok:true,data:id===4?{id}:{id,board:[]}})}}finally{active--}};
+vm.runInNewContext(esbuild.transformSync(source,{loader:'ts',format:'cjs'}).code,ctx);
+(async()=>{let starts,results=[];const controller=new AbortController();const p=ctx.module.exports.loadIslands(controller.signal,x=>{starts=x},(i,x)=>results.push({i,x}),80);await new Promise(r=>setTimeout(r,20));assert.equal(starts.length,6);assert(results.some(r=>r.x.id===1));assert(results.some(r=>r.x.id===6),'другие аккаунты не должны ждать медленный');assert.match(results.find(r=>r.x.id===4).x.error,/некорректные данные/);assert(!results.some(r=>r.x.id===2));await p;assert.match(results.find(r=>r.x.id===2).x.error,/время ожидания/);assert(peak<=4);
+ const cancelled=new AbortController();let updates=0;const q=ctx.module.exports.loadIslands(cancelled.signal,()=>{},()=>updates++,500);await new Promise(r=>setTimeout(r,10));cancelled.abort();const before=updates;await q;assert.equal(updates,before);console.log('PASS progressive loading, timeout, concurrency and cancellation');})().catch(e=>{console.error(e);process.exitCode=1});

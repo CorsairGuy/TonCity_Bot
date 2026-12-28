@@ -206,8 +206,8 @@ function SidebarNav({ open, onClose }: { open: boolean; onClose: () => void }) {
 
   const go = (page: string) => { navigate('/' + page); onClose(); }; // на мобиле закрываем меню после перехода
   const Icon = ({ ic: Ic }: { ic: React.ElementType }) => <Ic className="nav-icon" />;
-  const item = (page: string, label: string, Ic: React.ElementType) => (
-    <button key={page} className={'nav-item' + (current === page ? ' active' : '')} onClick={() => go(page)}>
+  const item = (page: string, label: string, Ic: React.ElementType, disabled = false) => (
+    <button key={page} className={'nav-item' + (current === page ? ' active' : '')} disabled={disabled} title={disabled ? 'Пока недоступно' : undefined} onClick={() => go(page)}>
       <Icon ic={Ic} />
       {label}
     </button>
@@ -243,6 +243,12 @@ function SidebarNav({ open, onClose }: { open: boolean; onClose: () => void }) {
           {item('long-night-shop','Магазин',TagIcon)}
           {item('long-night-island','Остров',HomeIcon)}
           {item('long-night-rating','Рейтинг',TrophyIcon)}
+          {item('long-night-puzzles','Головоломки',LightBulbIcon,true)}
+          {item('long-night-gifts','Подарки',GiftIcon,true)}
+          {item('long-night-offers','Предложения',TagIcon,true)}
+          {item('long-night-fishing','Рыбалка',GraphIcon,true)}
+          {item('long-night-ornaments','Ёлочные шары',StarIcon,true)}
+          {item('long-night-duels','Зимние дуэли',TrophyIcon,true)}
         </>)}
 
         {item('accounts',    'Аккаунты',           PersonIcon)}

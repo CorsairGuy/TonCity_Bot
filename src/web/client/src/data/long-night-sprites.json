@@ -224,24 +224,6 @@
       "h": 1394
     }
   },
-  "ln_ground_dark_0": {
-    "atlas": "long-night/ln_ground_dark_0.png",
-    "frame": {
-      "x": 0,
-      "y": 0,
-      "w": 1992,
-      "h": 1394
-    }
-  },
-  "ln_ground_dark_1": {
-    "atlas": "long-night/ln_ground_dark_1.png",
-    "frame": {
-      "x": 0,
-      "y": 0,
-      "w": 1992,
-      "h": 1394
-    }
-  },
   "ln_pond_y": {
     "atlas": "long-night/ln_pond_y.png",
     "frame": {
@@ -316,6 +298,231 @@
   },
   "ln_great_tree_lit_3": {
     "atlas": "long-night/ln_great_tree_lit_3.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_cabin_lamplighter__Windows": {
+    "atlas": "long-night/ln_cabin_lamplighter__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_rink__Lights": {
+    "atlas": "long-night/ln_b_rink__Lights.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_workshop__Windows": {
+    "atlas": "long-night/ln_b_workshop__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_bakery__Fire": {
+    "atlas": "long-night/ln_bakery__Fire.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_twins__Windows": {
+    "atlas": "long-night/ln_cabin_twins__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_belfry__Windows": {
+    "atlas": "long-night/ln_b_belfry__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_bell_ringer__Windows": {
+    "atlas": "long-night/ln_cabin_bell_ringer__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_cat__Windows": {
+    "atlas": "long-night/ln_cabin_cat__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_toymaker__Windows": {
+    "atlas": "long-night/ln_cabin_toymaker__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_baker__Windows": {
+    "atlas": "long-night/ln_cabin_baker__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_skater__Windows": {
+    "atlas": "long-night/ln_cabin_skater__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_musician__Windows": {
+    "atlas": "long-night/ln_cabin_musician__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_tailor__Windows": {
+    "atlas": "long-night/ln_cabin_tailor__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_santa__Windows": {
+    "atlas": "long-night/ln_cabin_santa__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_postmistress__Windows": {
+    "atlas": "long-night/ln_cabin_postmistress__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_fisherman__Windows": {
+    "atlas": "long-night/ln_cabin_fisherman__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_astronomer__Windows": {
+    "atlas": "long-night/ln_cabin_astronomer__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_observatory__Windows": {
+    "atlas": "long-night/ln_b_observatory__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_lantern__Glow": {
+    "atlas": "long-night/ln_lantern__Glow.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_b_bandstand__Lights": {
+    "atlas": "long-night/ln_b_bandstand__Lights.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_cabin_gardener__Windows": {
+    "atlas": "long-night/ln_cabin_gardener__Windows.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_great_tree_glow_0": {
+    "atlas": "long-night/ln_great_tree_glow_0.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_glow_1": {
+    "atlas": "long-night/ln_great_tree_glow_1.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_glow_2": {
+    "atlas": "long-night/ln_great_tree_glow_2.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1499
+    }
+  },
+  "ln_great_tree_glow_3": {
+    "atlas": "long-night/ln_great_tree_glow_3.png",
     "frame": {
       "x": 0,
       "y": 0,
