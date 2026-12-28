@@ -431,8 +431,8 @@ module.exports=function(app,ctx){
       const current=Array.isArray(data.buildings)?data.buildings:[];
       const coins=data.coins||0;
       const buildingsMap=upgradeBuildingsMap();
-      const[{discount,additionalBuilder,reducedUpgradeTimes},{builderBonus:policyBuilderBonus,upgradeCostMultiplier,constructionTimeMultiplier},{targets,queue},globalPlan,booster,boosterTimeline]=await Promise.all([
-        loadGuildBonuses(api),loadPolicyEffects(api),loadStrategy(acc.name),loadGlobalPlan(),loadConstructionBoostMods(api,acc.name),loadBoosterTimeline(api,acc.name),
+      const[{discount,additionalBuilder,reducedUpgradeTimes},{builderBonus:policyBuilderBonus,upgradeCostMultiplier,constructionTimeMultiplier},{targets,queue},globalPlan,booster,boosterTimeline,upgradeCap]=await Promise.all([
+        loadGuildBonuses(api),loadPolicyEffects(api),loadStrategy(acc.name),loadGlobalPlan(),loadConstructionBoostMods(api,acc.name),loadBoosterTimeline(api,acc.name),require('../../utils/cityUpgradeCap').getCityUpgradeCap(),
       ]);
       const builders=(prog?.progress?.builders||1)+additionalBuilder+policyBuilderBonus;
       const stats=computeCityStats(current,buildingsMap);
@@ -447,12 +447,12 @@ module.exports=function(app,ctx){
       // что и ивентовый бонус, и разделить их задним числом нечем (см. measureActualVsPredicted).
       const actualVsPredicted=measureActualVsPredicted(current,buildingsMap,{reducedUpgradeTimes,constructionTimeMultiplier},boosterTimeline);
       const durationMods=boosterTimeline
-        ?{reducedUpgradeTimes,constructionTimeMultiplier,boosterTimeline}
-        :{reducedUpgradeTimes,constructionTimeMultiplier,booster};
+        ?{reducedUpgradeTimes,constructionTimeMultiplier,boosterTimeline,upgradeCapSec:upgradeCap.seconds}
+        :{reducedUpgradeTimes,constructionTimeMultiplier,booster,upgradeCapSec:upgradeCap.seconds};
       const events=simulateFutureActions(current,queue,targets,globalPlan,buildingsMap,discount,upgradeCostMultiplier,builders,coins,cityProfitPerHour,durationMods);
       // отдаём и сами модификаторы: без них прогноз — чёрный ящик, и расхождение с игрой не с чем
       // сверить. boosterTimeline — окна ускорителей, mods — гильдийское сокращение и множитель политик
-      res.json({ok:true,events,boosterTimeline:boosterTimeline||null,mods:{reducedUpgradeTimes,constructionTimeMultiplier},actualVsPredicted});
+      res.json({ok:true,events,boosterTimeline:boosterTimeline||null,mods:{reducedUpgradeTimes,constructionTimeMultiplier},upgradeCap,actualVsPredicted});
     }catch(e){res.status(e.status||500).json({ok:false,error:e.message});}
   });
 

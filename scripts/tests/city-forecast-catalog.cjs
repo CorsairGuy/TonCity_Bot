@@ -63,6 +63,7 @@ const prog=progressModule(catalog);
   if(name==='../../db/index')return{Account:{findOne:async()=>({id:1,name:'A',access_token:'fixture'})}};
   if(name==='../cityStats')return{...stats,buildingsMap:()=>{throw Error('роут выбрал неполный каталог');}};
   if(name==='../../utils/buildingCatalog')return{ensureExists:async()=>{},fleetCatalog:catalog.fleetCatalog};
+  if(name==='../../utils/cityUpgradeCap')return{getCityUpgradeCap:async()=>({seconds:43200,source:'game',stale:false})};
   if(name==='../../modules/progress')return{...prog,loadStrategy:async()=>({targets:[],queue:[]}),loadGlobalPlan:async()=>plan,loadGuildBonuses:async()=>({discount:0,additionalBuilder:0,reducedUpgradeTimes:0}),loadPolicyEffects:async()=>({builderBonus:0,upgradeCostMultiplier:1,constructionTimeMultiplier:1}),loadConstructionBoostMods:async()=>null,loadBoosterTimeline:async()=>null};
   return{};
  }};
@@ -71,7 +72,7 @@ const prog=progressModule(catalog);
  routeCtx.module.exports(app,{makeApiForAccount:async()=>api});
  let response;const res={json:d=>{response=d;},status:()=>res};
  await handlers.get('/api/city-strategy/:account/forecast')({params:{account:'A'}},res);
- assert.equal(response.ok,true,response.error);assert(response.events.some(e=>e.building_id===absent[0]));assert.deepEqual(apiCalls,['/progress/']);
+ assert.equal(response.ok,true,response.error);assert.equal(response.upgradeCap.seconds,43200);assert(response.events.some(e=>e.building_id===absent[0]));assert.deepEqual(apiCalls,['/progress/']);
  // Обычное обновление каталога сбрасывает старое fleet в памяти и не сохраняет его цены.
  await catalog.refresh({get:async()=>first});
  assert.equal(catalog.fleetCatalog(),null);assert(!prog.upgradeBuildingsMap().has(absent[0]));

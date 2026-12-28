@@ -340,7 +340,7 @@ export const api = {
   // прогноз действий бота на ближайшие ~3 суток — единственный живой запрос: реальные end/level/
   // coins/builders, дальше чистая симуляция на бэке (см. modules/progress.js simulateFutureActions)
   cityForecast: (account: string) =>
-    req<{ ok: boolean; events: ForecastEvent[]; boosterTimeline?: ForecastBoosterWindow[] | null; mods?: ForecastMods; actualVsPredicted?: ForecastDiag; error?: string }>(`/api/city-strategy/${encodeURIComponent(account)}/forecast`),
+    req<{ ok: boolean; events: ForecastEvent[]; boosterTimeline?: ForecastBoosterWindow[] | null; upgradeCap?: ForecastUpgradeCap; mods?: ForecastMods; actualVsPredicted?: ForecastDiag; error?: string }>(`/api/city-strategy/${encodeURIComponent(account)}/forecast`),
   cityActionBuild: (account: string, family_id: string, x: number, y: number) =>
     req<{ ok: boolean; error?: string }>(`/api/city-actions/${encodeURIComponent(account)}/build`, post({ family_id, x, y })),
   cityActionMove: (account: string, from: { x: number; y: number }, to: { x: number; y: number }) =>
@@ -1457,6 +1457,7 @@ export interface CapitalActionLogRow {
   created_at: string;
 }
 // прогнозируемое действие бота (вкладка "Прогноз") — start/end в мс (timestamp)
+export type ForecastUpgradeCap = { seconds: number; source: 'game' | 'override' | 'fallback'; stale: boolean };
 export interface ForecastEvent {
   x: number;
   y: number;

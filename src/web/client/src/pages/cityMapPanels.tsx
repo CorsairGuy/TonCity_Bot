@@ -954,6 +954,12 @@ export function LogPanel<R extends LogRow>({ rows, loading, label, labelFor, pla
       trail={<Time ms={new Date(r.created_at).getTime()} />} />;
   }}</MapPanelWindow>;
 }
+// Потолок известен из текущего бандла; время его следующего изменения игра не сообщает.
+export function ForecastCapNote({cap}:{cap?: {seconds:number;source:string;stale:boolean}|null}) {
+  if (!cap) return null;
+  const label = cap.source === 'fallback' ? 'Не удалось получить лимит игры; используется 24 ч' : `Лимит улучшения: ${fmtTimeLeft(cap.seconds * 1000)}${cap.stale ? ' (последнее полученное значение)' : ''}`;
+  return <Text sx={{display:'block',fontSize:0,color:cap.stale?'attention.fg':'fg.muted',mb:2}}>{label}. В прогнозе он считается неизменным.</Text>;
+}
 // стройка под ускорителем залита жёлтым и подписана множителем
 export function ForecastPanel<E extends ForecastEvent>({ events, loading, labelFor, place }: { events: E[]; loading: boolean; labelFor: (id: string) => string; place?: (e: E) => string | undefined }) {
   if (loading) return <Spinner size="small" />;

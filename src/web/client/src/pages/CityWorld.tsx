@@ -4,14 +4,14 @@ import { memo, useState, useEffect, useMemo, useCallback, useRef, startTransitio
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, Button, Flash, Heading, IconButton, Octicon, Text, TextInput } from '@primer/react';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, DotFillIcon, PlusIcon, SyncIcon, XIcon, ZapIcon } from '@primer/octicons-react';
-import { api, type CityBoosterRow, type CityActiveBooster, type BuildingDef, type CityActionLogRow, type CityWorldRow, type ForecastEvent, type GlobalUpgradeRule, type MapSection, type PolicyCabinet } from '../api';
+import { api, type CityBoosterRow, type CityActiveBooster, type BuildingDef, type CityActionLogRow, type CityWorldRow, type ForecastEvent, type ForecastUpgradeCap, type GlobalUpgradeRule, type MapSection, type PolicyCabinet } from '../api';
 import { CityActionsCanvas, REGION_FADE, type CityActionMode, type MapCamera, type MapView, type MapLoadState, type WorldLayout, type CellFill, type RegionFill } from '../components/CityActionsCanvas';
 import { CityMapCity, CityHead, cityStatsFor, computePolicyMultiplier, buildingName, buildingCat, buildPriceAt, familyId, isCriteriaUnmet, criteriaReason, logLabel, cityCellSets, validCellsFor, type CityMapState, type CityCellSets } from './CityMapCity';
 import { DayNightMenu } from '../components/DayNightMenu';
 import { useMapDayNight } from '../hooks/useMapDayNight';
 import {
   MapPalette, MapBrushLevel, MapIslandSwitch, PanelShell, StatsPanel, WalletTop, type Wallet, Row, Val, Caption, Empty, Thumb, BadgeThumb, Summary, Tile, SumLine, PlanBar, fillOf,
-  SWAP, LogPanel, ForecastPanel, QueuePanel, PendingList, DemolishPanel, ReconstructPanel, RenovatePanel, MasterplanBar, ItemIcon, Glyph, BuildItem, fmtUp, boosterCard, fmtTimeLeft, FooterButton, CancelButton, FILL_DONE, FILL_WIP, FILL_ATTENTION, type PanelMode,
+  SWAP, LogPanel, ForecastPanel, ForecastCapNote, QueuePanel, PendingList, DemolishPanel, ReconstructPanel, RenovatePanel, MasterplanBar, ItemIcon, Glyph, BuildItem, fmtUp, boosterCard, fmtTimeLeft, FooterButton, CancelButton, FILL_DONE, FILL_WIP, FILL_ATTENTION, type PanelMode,
 } from './cityMapPanels';
 import { MapPanelWindow } from '../components/MapPanelWindow';
 import { CoinValue } from '../components/Icons';
@@ -447,23 +447,25 @@ export function CityWorld() {
   // прогноз — живой запрос на город, поэтому по два города за раз и только когда вкладку открыли
   const [forecast, setForecast] = useState<(ForecastEvent & { account: string })[]>([]);
   const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastCap, setForecastCap] = useState<ForecastUpgradeCap | null>(null);
   const forecastRun = useRef(0);
   const forecastAccounts = JSON.stringify(cities.map(c => c.account).sort());
   const loadForecast = useCallback(async () => {
     const run = ++forecastRun.current;
     setForecastLoading(true);
     const names: string[] = JSON.parse(forecastAccounts), out: (ForecastEvent & { account: string })[] = [];
-    let i = 0;
+    let i = 0; let cap: ForecastUpgradeCap | null = null;
     const worker = async () => {
       while (i < names.length && forecastRun.current === run) {
         const a = names[i++];
         const d = await api.cityForecast(a).catch(() => null);
-        if (d?.ok) out.push(...d.events.map(e => ({ ...e, account: a })));
+        if (d?.ok) { out.push(...d.events.map(e => ({ ...e, account: a }))); cap = d.upgradeCap ?? cap; }
       }
     };
     await Promise.all([worker(), worker()]);
     if (forecastRun.current !== run) return;
     setForecast(out.sort((a, b) => a.start - b.start));
+    setForecastCap(cap);
     setForecastLoading(false);
   }, [forecastAccounts]);
 
@@ -1160,7 +1162,7 @@ export function CityWorld() {
     </>;
     headActions = <IconButton size="small" variant="invisible" icon={SyncIcon} aria-label="Обновить склады" disabled={boostersLoading} onClick={loadBoosters} />;
   } else if (mode === 'forecast') {
-    side = <ForecastPanel events={forecast} loading={forecastLoading} labelFor={labelFor} place={e => e.account} />;
+    side = <><ForecastCapNote cap={forecastCap} /><ForecastPanel events={forecast} loading={forecastLoading} labelFor={labelFor} place={e => e.account} /></>;
     headActions = <IconButton size="small" variant="invisible" icon={SyncIcon} aria-label="Пересчитать прогноз" disabled={forecastLoading} onClick={loadForecast} />;
   } else if (mode === 'log') {
     const boosterLabel = (id: string) => knownItemName(Number(id)) ?? `Ускоритель #${id}`;

@@ -160,10 +160,12 @@ function upgradeTimeCapSec(nowMs = Date.now()) {
     ? EVENT_UPGRADE_TIME_CAP_SEC
     : UPGRADE_TIME_CAP_SEC;
 }
-function upgradeDuration(info, s, nowMs = Date.now()) {
+function upgradeDuration(info, s, nowMs = Date.now(), liveCapSec = null) {
   const inc = info.construction_increment || 0;
   if (!inc) return 0;
-  const cap = Number(info.max_construction_seconds) > 0 ? Number(info.max_construction_seconds) : upgradeTimeCapSec(nowMs);
+  const override = Number(process.env.CITY_UPGRADE_CAP_SEC);
+  const fallbackCap = Number.isFinite(override) && override > 0 ? override : Number.isFinite(liveCapSec) && liveCapSec > 0 ? liveCapSec : upgradeTimeCapSec(nowMs);
+  const cap = Number(info.max_construction_seconds) > 0 ? Number(info.max_construction_seconds) : fallbackCap;
   const capLevel = Math.floor(Math.log2(cap / inc)) + 2;
   return s > capLevel ? cap : inc * Math.pow(2, s - 2);
 }
@@ -199,7 +201,7 @@ function boosterWindows(mods, startMs) {
 function effectiveUpgradeDuration(info, s, mods, startMs = Date.now()) {
   // потолок берём НА МОМЕНТ СТАРТА этой стройки, а не «сейчас»: прогноз уходит на дни вперёд и
   // легко пересекает конец события, когда игра вернёт обычные 24ч (см. upgradeTimeCapSec)
-  let a = upgradeDuration(info, s, startMs);
+  let a = upgradeDuration(info, s, startMs, mods?.upgradeCapSec);
   if (mods?.reducedUpgradeTimes) a *= (1 - mods.reducedUpgradeTimes);
   if (mods?.constructionTimeMultiplier && mods.constructionTimeMultiplier !== 1) a *= mods.constructionTimeMultiplier;
   // серверный множитель (ивенты) — в формуле клиента игры его НЕТ, он выводится ПО ФАКТУ из

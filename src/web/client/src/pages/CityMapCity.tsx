@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Box, Button, Flash, Heading, IconButton, Text, TextInput } from '@primer/react';
 import { CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronUpIcon, SyncIcon, XIcon, ZapIcon } from '@primer/octicons-react';
-import { api, type CityRow, type CapitalRow, type BuildingDef, type CityStrategyTarget, type CityStrategyQueueItem, type MapBuilding, type PolicyCabinet, type CityBoosterRow, type CityActiveBooster, type CityActionLogRow, type ForecastEvent, type GlobalUpgradeRule, type CityStats, type ServiceCat, type MapSection } from '../api';
+import { api, type CityRow, type CapitalRow, type BuildingDef, type CityStrategyTarget, type CityStrategyQueueItem, type MapBuilding, type PolicyCabinet, type CityBoosterRow, type CityActiveBooster, type CityActionLogRow, type ForecastEvent, type ForecastUpgradeCap, type GlobalUpgradeRule, type CityStats, type ServiceCat, type MapSection } from '../api';
 import { CityActionsCanvas, type CityActionMode, type CellFill } from '../components/CityActionsCanvas';
 import { MapLoader, DATA_SHARE, allCounted } from '../components/MapLoader';
 import { useFlash } from '../hooks/useFlash';
@@ -17,7 +17,7 @@ import type { DayNightMode } from '../components/mapNight';
 import { fmt } from '../utils';
 import { CoinValue } from '../components/Icons';
 import { upgradeStep, reconstructYieldAt, renovationComponentsAt, computeCityStats, statsCatalog, type CityStatsMods } from '../cityStats';
-import { MapPalette, MapBrushLevel, PanelShell, BuildItem, Val, fmtUp, StatsPanel, PlanPanel, PlanSaveButton, FooterButton, CancelButton, QueuePanel, PendingList, MovePanel, DemolishPanel, ReconstructPanel, RenovatePanel, BoostersPanel, type DemolishTile, type RenovItem, LogPanel, ForecastPanel, Empty, fmtTimeLeft, Caption, Row, Thumb, fillOf, FILL_ATTENTION, type PanelMode, type ReconGroup } from './cityMapPanels';
+import { MapPalette, MapBrushLevel, PanelShell, BuildItem, Val, fmtUp, StatsPanel, PlanPanel, PlanSaveButton, FooterButton, CancelButton, QueuePanel, PendingList, MovePanel, DemolishPanel, ReconstructPanel, RenovatePanel, BoostersPanel, type DemolishTile, type RenovItem, LogPanel, ForecastPanel, ForecastCapNote, Empty, fmtTimeLeft, Caption, Row, Thumb, fillOf, FILL_ATTENTION, type PanelMode, type ReconGroup } from './cityMapPanels';
 import { useAsk } from '../hooks/useAsk';
 import { useNarrow } from '../hooks/useNarrow';
 import { LoadError } from '../components/LoadError';
@@ -495,6 +495,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   const [actionLogLoading, setActionLogLoading] = useState(false);
   const [forecastEvents, setForecastEvents] = useState<ForecastEvent[]>([]);
   const [forecastLoading, setForecastLoading] = useState(false);
+  const [forecastCap, setForecastCap] = useState<ForecastUpgradeCap | null>(null);
   const [coordsSet, setCoordsSet] = useState<Set<string>>(new Set());
   // множители цены: политики (из БД) · скидка гильдии (живой запрос) — перемножаются
   const [policyMults, setPolicyMults] = useState({ build: 1, upgrade: 1 });
@@ -864,7 +865,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
     setForecastLoading(true);
     api.cityForecast(account).then(d => startTransition(() => {
       if (accountRef.current !== account) return;
-      if (d.ok) setForecastEvents(d.events); else showFlash(d.error ?? 'Ошибка', false);
+      if (d.ok) { setForecastEvents(d.events); setForecastCap(d.upgradeCap ?? null); } else showFlash(d.error ?? 'Ошибка', false);
       setForecastLoading(false);
     })).catch(e => startTransition(() => { if (accountRef.current === account) { showFlash(String(e), false); setForecastLoading(false); } }));
   }, [account]);
@@ -1299,7 +1300,7 @@ export function CityMapCity(props: CityMapCityProps = {}) {
           onReorder={moveQueued} onRemove={removeQueuedManual} />
       )}
 
-      {mode === 'forecast' && <ForecastPanel events={forecastEvents} loading={forecastLoading} labelFor={labelFor} />}
+      {mode === 'forecast' && <><ForecastCapNote cap={forecastCap} /><ForecastPanel events={forecastEvents} loading={forecastLoading} labelFor={labelFor} /></>}
 
       {mode === 'build' && (
         <>
