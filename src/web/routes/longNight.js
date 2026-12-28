@@ -14,7 +14,33 @@ module.exports=function(app,{makeApiForAccount,midErr}){
   app.post('/api/long-night/:accountId/island/:action',async(req,res)=>{
     const action=req.params.action;
     if(!['collect','upgrade-tree','build','settle','move','upgrade','santa'].includes(action))return res.status(400).json({ok:false,error:'Неизвестное действие'});
-    try{const api=await makeApiForAccount(req.params.accountId);const result=await api.post('/long-night/island/'+action,req.body||{});res.json({ok:true,result});}
+    try{const api=await makeApiForAccount(req.params.accountId);const body={...(req.body||{})};
+      if(['upgrade-tree','santa','build','upgrade','move'].includes(action)){
+        const island=await api.get('/long-night/island');
+        if(action==='upgrade-tree'){
+          const price=body.expected_cost;delete body.expected_cost;
+          if(!Number.isFinite(price)||price<0||island?.tree?.upgrade_cost!==price||!island?.running||!Number.isFinite(island.day)||!Number.isFinite(island.tree.upgrade_day)||island.day<island.tree.upgrade_day)return res.status(409).json({ok:false,error:'Условия улучшения изменились. Обновите остров.'});
+        }else if(action==='build'){
+          const price=body.expected_cost;delete body.expected_cost;
+          const building=island?.buildings?.find(x=>x.kind===body.kind),plot=island?.board?.find(x=>x.x===body.x&&x.y===body.y);
+          if(!Number.isFinite(price)||price<0||building?.cost!==price||!Number.isFinite(island.day)||!Number.isFinite(building?.day)||building.day>island.day||!Array.isArray(island.pieces)||(body.kind!=='lantern'&&island.pieces.some(x=>x.kind===body.kind))||!plot||plot.ground!=='plot'||(body.kind!=='lantern'&&!plot.lit)||island.pieces?.some(x=>x.x===body.x&&x.y===body.y))return res.status(409).json({ok:false,error:'Условия строительства изменились. Обновите остров.'});
+        }else if(action==='upgrade'||action==='move'){
+          const expected=body.expected_piece;delete body.expected_piece;const piece=island?.pieces?.[body.piece];
+          if(!Number.isInteger(body.piece)||!piece||!expected||piece.x!==expected.x||piece.y!==expected.y||piece.kind!==expected.kind)return res.status(409).json({ok:false,error:'Постройка изменилась. Обновите остров.'});
+          if(action==='upgrade'){
+            const price=body.expected_cost;delete body.expected_cost;
+            if(!Number.isFinite(price)||price<0||piece.upgrade_cost!==price)return res.status(409).json({ok:false,error:'Цена изменилась. Обновите остров.'});
+          }else{
+            const plot=island?.board?.find(x=>x.x===body.x&&x.y===body.y);
+            if(!plot||plot.ground!=='plot'||(piece.kind!=='lantern'&&!plot.lit)||island.pieces.some(x=>x.x===body.x&&x.y===body.y))return res.status(409).json({ok:false,error:'Клетка недоступна. Обновите остров.'});
+          }
+        }else{
+          const expected=body.expected_item;delete body.expected_item;
+          const wish=body.wish,choice=island?.santa?.wishes?.[wish];
+          if(!Number.isInteger(wish)||wish<0||!choice||choice.item_id!==expected||island.santa.granted||!Number.isFinite(island.gold)||!Number.isFinite(island.santa.windows)||island.gold<island.santa.windows)return res.status(409).json({ok:false,error:'Желание недоступно или изменилось. Обновите остров.'});
+        }
+      }
+      const result=await api.post('/long-night/island/'+action,body);res.json({ok:true,result});}
     catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/:accountId/buy',async(req,res)=>{
