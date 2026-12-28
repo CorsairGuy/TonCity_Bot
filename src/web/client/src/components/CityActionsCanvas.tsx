@@ -765,7 +765,12 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         // к которым действие неприменимо — так на карте видны только реально подходящие кандидаты,
         // не нужно самому вычислять required_lvl/is_reconstructible/занятость стройкой на глаз
         const hideAsInapplicable = DIM_INAPPLICABLE_MODES.has(s.mode) && !s.validSet.has(`${gx}_${gy}`);
-        const RS = 1.025, objectScale = world?.kind === 'long-night' ? (spriteId.startsWith('ln_pond_') ? 753 / 376.5 : 565 / 376.5) : 1, dw = TW * RS * objectScale;
+        // В атласе построек события meta.scale=1.5: 565 пикселей исходника дают
+        // 565/1.5 игровых единиц. У пруда отдельный атлас с meta.scale=1.
+        const RS = 1.025;
+        const dw = world?.kind === 'long-night'
+          ? TW * (spriteId.startsWith('ln_pond_') ? 753 / 376.5 : 565 / 1.5 / 376.5)
+          : TW * RS;
         const dh = sp ? sp.frame.h * dw / 753 : TH;
         const dx = sx - (dw - TW) / 2, dy = sy + TH - dh;
         want.push([spriteId, dw]);
