@@ -5,10 +5,10 @@ function availableClaims(event,section){
   if(section==='tasks'&&event?.can_collect){
     if(event.today?.finished&&!event.today?.light_claimed)claims.push({key:'day',body:{kind:'day',day:event.day}});
     if(event.due_earlier)claims.push({key:'earlier',body:{kind:'all',day:event.day}});
-    for(const task of Array.isArray(event.today?.tasks)?event.today.tasks:[]){
+    for(const [taskIndex,task] of (Array.isArray(event.today?.tasks)?event.today.tasks:[]).entries()){
       const tiers=Array.isArray(task.tiers)?task.tiers:[];
       const index=tiers.findIndex(t=>!t.claimed),tier=tiers[index];
-      if(tier&&typeof task.task==='string'&&Number(task.progress)>=Number(tier.required))claims.push({key:`task:${task.task}:${index}`,body:{kind:task.task,day:event.day}});
+      if(tier&&typeof task.task==='string'&&Number(task.progress)>=Number(tier.required))claims.push({key:`task:${taskIndex}:${task.task}:${index}`,body:{kind:task.task,day:event.day}});
     }
   }
   if(section==='rewards'){
@@ -21,16 +21,14 @@ function availableClaims(event,section){
   }
   return claims;
 }
-async function collectAccount(api,section){
-  let data=await api.get('/long-night/'),collected=0;
-  const attempted=new Set();
-  while(true){
-    const next=availableClaims(data,section).find(c=>!attempted.has(c.key));
-    if(!next)return{collected,data};
-    // Не повторяем запрос, даже если игра вернула устаревшее состояние после сбора.
-    attempted.add(next.key);
-    try{await api.post('/long-night/claim',next.body);collected++;data=await api.get('/long-night/');}
+async function collectAccount(api,section,targets){
+  let data=await api.get('/long-night/'),collected=0,skipped=0;
+  for(const target of targets){
+    const current=availableClaims(data,section).find(c=>c.key===target.key&&JSON.stringify(c.body)===JSON.stringify(target.body));
+    if(!current){skipped++;continue;}
+    try{await api.post('/long-night/claim',current.body);collected++;data=await api.get('/long-night/');}
     catch(e){e.collected=collected;throw e;}
   }
+  return{collected,skipped,data};
 }
 module.exports={availableClaims,collectAccount};

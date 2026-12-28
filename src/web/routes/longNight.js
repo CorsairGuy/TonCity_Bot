@@ -11,24 +11,32 @@ module.exports=function(app,{makeApiForAccount,midErr}){
   app.get('/api/long-night/:accountId/:section',async(req,res)=>{
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
       const data=req.params.section==='island'?await readIsland(req.params.accountId):await (await makeApiForAccount(req.params.accountId)).get(path);
-      res.json({ok:true,data});
+      const claims=req.params.section==='event'?Object.fromEntries(['tasks','rewards'].map(section=>[section,require('../../modules/longNightClaims').availableClaims(data,section)])):undefined;
+      res.json({ok:true,data,claims});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/collect-all',async(req,res)=>{
-    const section=req.body?.section;
-    if(!['tasks','rewards'].includes(section))return res.status(400).json({ok:false,error:'Неизвестный раздел'});
+    const{section,plans}=req.body||{};
+    if(!['tasks','rewards'].includes(section)||!Array.isArray(plans)||plans.some(p=>!Number.isInteger(p?.id)||!Array.isArray(p.claims)||p.claims.some(c=>typeof c?.key!=='string'||!c.body||typeof c.body!=='object'))||new Set(plans.map(p=>p.id)).size!==plans.length)return res.status(400).json({ok:false,error:'Некорректный список наград'});
     try{
       const opRegistry=require('../lib/opRegistry');
-      const results=await opRegistry.run('longNightCollectAll:'+section,async()=>{
+      const opKey='longNightCollectAll:'+section;
+      if(opRegistry.statusOf([opKey])[opKey])return res.status(409).json({ok:false,error:'Сбор уже выполняется'});
+      const results=await opRegistry.run(opKey,async()=>{
         const{Account}=require('../../db/index');
-        const{collectAccount}=require('../../modules/longNightClaims');
+        const{availableClaims,collectAccount}=require('../../modules/longNightClaims');
         const accounts=await Account.findAll({order:[['id','ASC']]});
+        const byId=new Map(accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>[a.id,a]));
         const results=[];
-        for(const acc of accounts.filter(a=>a.access_token&&a.access_token!=='placeholder')){
+        for(const plan of plans.filter(p=>p.claims.length)){
+          const acc=byId.get(plan.id);
+          if(!acc){results.push({id:plan.id,ok:false,collected:0,error:'Аккаунт недоступен'});continue;}
           try{
             const api=await makeApiForAccount(acc.id);
-            const result=await collectAccount(api,section);
-            results.push({id:acc.id,name:acc.name,ok:true,...result});
+            const unique=[...new Map(plan.claims.map(c=>[c.key,c])).values()];
+            const result=await collectAccount(api,section,unique);
+            const claims=Object.fromEntries(['tasks','rewards'].map(s=>[s,availableClaims(result.data,s)]));
+            results.push({id:acc.id,name:acc.name,ok:true,...result,claims});
           }catch(e){results.push({id:acc.id,name:acc.name,ok:false,collected:e.collected||0,error:midErr(e)});}
         }
         return results;
