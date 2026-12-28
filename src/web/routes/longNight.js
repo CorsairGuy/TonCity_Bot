@@ -14,6 +14,28 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       res.json({ok:true,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
+  app.post('/api/long-night/collect-all',async(req,res)=>{
+    const section=req.body?.section;
+    if(!['tasks','rewards'].includes(section))return res.status(400).json({ok:false,error:'Неизвестный раздел'});
+    try{
+      const opRegistry=require('../lib/opRegistry');
+      const results=await opRegistry.run('longNightCollectAll:'+section,async()=>{
+        const{Account}=require('../../db/index');
+        const{collectAccount}=require('../../modules/longNightClaims');
+        const accounts=await Account.findAll({order:[['id','ASC']]});
+        const results=[];
+        for(const acc of accounts.filter(a=>a.access_token&&a.access_token!=='placeholder')){
+          try{
+            const api=await makeApiForAccount(acc.id);
+            const result=await collectAccount(api,section);
+            results.push({id:acc.id,name:acc.name,ok:true,...result});
+          }catch(e){results.push({id:acc.id,name:acc.name,ok:false,collected:e.collected||0,error:midErr(e)});}
+        }
+        return results;
+      });
+      res.json({ok:true,results});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.post('/api/long-night/:accountId/claim',async(req,res)=>{
     try{const b=req.body||{};if(!['window','day','all','lights','road'].includes(b.kind)&&!(/^[a-z][a-z0-9_]{0,80}$/.test(b.kind||'')))return res.status(400).json({ok:false,error:'Некорректная награда'});
       const api=await makeApiForAccount(req.params.accountId);const result=await api.post('/long-night/claim',b);res.json({ok:true,result});
