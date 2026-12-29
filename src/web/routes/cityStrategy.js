@@ -430,7 +430,8 @@ module.exports=function(app,ctx){
       const data=prog?.progress?.data||{};
       const current=Array.isArray(data.buildings)?data.buildings:[];
       const coins=data.coins||0;
-      const buildingsMap=upgradeBuildingsMap();
+      const catalog=require('../../utils/buildingCatalog');
+      const buildingsMap=catalog.ensureAccountCatalog?await catalog.ensureAccountCatalog(api,acc.name,current.map(b=>b.id),upgradeBuildingsMap()):upgradeBuildingsMap();
       const[{discount,additionalBuilder,reducedUpgradeTimes},{builderBonus:policyBuilderBonus,upgradeCostMultiplier,constructionTimeMultiplier},{targets,queue},globalPlan,booster,boosterTimeline,upgradeCap]=await Promise.all([
         loadGuildBonuses(api),loadPolicyEffects(api),loadStrategy(acc.name),loadGlobalPlan(),loadConstructionBoostMods(api,acc.name),loadBoosterTimeline(api,acc.name),require('../../utils/cityUpgradeCap').getCityUpgradeCap(),
       ]);

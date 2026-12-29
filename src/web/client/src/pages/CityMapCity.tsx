@@ -995,8 +995,9 @@ export function CityMapCity(props: CityMapCityProps = {}) {
   // fromLvl (текущий уровень здания + число более ранних повторов той же клетки в очереди)
   // монет на улучшения клетки с fromLvl до toLvl — для «Плана», та же формула и множитель
   const planUpgradeCost = useCallback((id: string, fromLvl: number, toLvl: number) => {
+    if (fromLvl >= toLvl) return 0;
     const info = buildingParamMap.get(id);
-    if (!info) return 0;
+    if (!info || !(Number(info.base_price) > 0)) return null;
     let sum = 0;
     for (let l = Math.max(1, fromLvl); l < toLvl; l++) sum += upgradeStep(info, l);
     return Math.round(sum * upgradeCostMultiplier);

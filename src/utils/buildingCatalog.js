@@ -16,7 +16,7 @@ const logger=require('./logger');
 const LIVE_FILE=path.join(process.cwd(),'config','buildings-live.json');
 const OBSERVED_FILE=path.join(process.cwd(),'config','buildings-observed.json');
 const TTL_MS=6*60*60*1000;      // как часто переспрашивать игру
-let inFlight=null;
+let inFlight=null,catalogRevision=0;
 
 function liveAgeMs(){
   try{return Date.now()-fs.statSync(LIVE_FILE).mtimeMs;}catch(_){return Infinity;}
@@ -65,6 +65,7 @@ async function refresh(api){
   const observed=mergeObserved(previous,readList(LIVE_FILE),list);
   fs.writeFileSync(OBSERVED_FILE,JSON.stringify(observed,null,1),'utf8');
   fs.writeFileSync(LIVE_FILE,JSON.stringify(list,null,1),'utf8');
+  catalogRevision++;
   // Обновление одним аккаунтом заменило цены: старое объединение в памяти больше не актуально.
   fleet=null;fleetCheckedAt=0;fleetScanAt=0;fleetAttemptAt=0;
   require('../web/cityStats').invalidateBuildingsMap();
@@ -130,6 +131,7 @@ async function refreshFleet(snapshots,available,apiFor){
     fs.writeFileSync(OBSERVED_FILE,JSON.stringify(mergeObserved(old,[...collected.values()]),null,1),"utf8");
     // Сохраняем проверенное объединение: первый ответ не содержит тиры остальных городов.
     fs.writeFileSync(LIVE_FILE,JSON.stringify([...collected.values()],null,1),"utf8");
+    catalogRevision++;
     require("../web/cityStats").invalidateBuildingsMap();
   }
   return {results,buildings:[...collected.values()],needed:[...allNeeded],missing:[...needed],conflicts:[...conflicts]};
@@ -163,6 +165,40 @@ async function ensureFleet(){
   })();
   return fleetPending;
 }
+// Если общий каталог неполон или цена исключена из-за конфликта, спрашиваем владельца
+// конкретного здания. Не добавляем старые цены из исторического справочника.
+const personalCatalogs=new Map(),personalPending=new Map();
+const PERSONAL_TTL_MS=6*60*60*1000,PERSONAL_RETRY_MS=60*1000;
+async function ensureAccountCatalog(api,name,ids,baseMap){
+  const base=new Map(baseMap),required=[...new Set(ids)].filter(id=>typeof id==='string'&&!id.startsWith('SPE_')&&(!base.has(id)||!(Number(base.get(id)?.base_price)>0)));
+  for(const id of required)base.delete(id);
+  if(!required.length)return base;
+  const now=Date.now();let cached=personalCatalogs.get(name);
+  const missing=()=>required.some(id=>!(Number(cached?.map.get(id)?.base_price)>0));
+  if(!cached||cached.revision!==catalogRevision||now-cached.checkedAt>=(missing()?PERSONAL_RETRY_MS:PERSONAL_TTL_MS)){
+    let pending=personalPending.get(name);
+    if(!pending){
+      const revision=catalogRevision;
+      pending=(async()=>{
+        try{
+          const list=extractList(await api.get('/buildings/'));
+          if(!list)throw Error('некорректный каталог');
+          cached={map:new Map(list.map(b=>[b.id,b])),checkedAt:Date.now(),revision};
+        }catch(e){
+          // При сбое не выдаём устаревшие индивидуальные цены за текущие.
+          cached={map:new Map(),checkedAt:Date.now(),revision};
+          logger.warn(`[${name}] [buildings] не удалось получить личный каталог: ${e.message}`);
+        }
+        personalCatalogs.set(name,cached);
+        return cached;
+      })().finally(()=>personalPending.delete(name));
+      personalPending.set(name,pending);
+    }
+    cached=await pending;
+  }
+  for(const id of required){const item=cached.map.get(id);if(item&&Number.isFinite(Number(item.base_price))&&Number(item.base_price)>0)base.set(id,item);}
+  return base;
+}
 function fleetCatalog(){return fleet?.buildings||null;}
 function publishFleet(result){if(result?.buildings?.length){fleet=result;fleetCheckedAt=Date.now();fleetScanAt=fleetCheckedAt;}}
-module.exports={refresh,ensureExists,ensureFresh,liveFile,liveAgeMs,mergeObserved,statisticsFallback,chooseCoverage,refreshFleet,ensureFleet,fleetCatalog,publishFleet};
+module.exports={refresh,ensureExists,ensureFresh,liveFile,liveAgeMs,mergeObserved,statisticsFallback,chooseCoverage,refreshFleet,ensureFleet,fleetCatalog,publishFleet,ensureAccountCatalog};

@@ -38,7 +38,7 @@ module.exports=function(app,ctx){
     }catch(e){res.status(500).json({ok:false,error:e.message});}
   });
 
-  app.get('/api/buildingslist',(req,res)=>{
+  app.get('/api/buildingslist',async(req,res)=>{
     try{
       // ГОРОД: отдаём тот же каталог, по которому считает бот — живой (config/buildings-live.json,
       // см. utils/buildingCatalog.js), а статичный buildings.txt только фолбэком. Иначе панель
@@ -47,8 +47,19 @@ module.exports=function(app,ctx){
       // ровно на это была жалоба 21.08.2026, уже ПОСЛЕ починки каталога у бота.
       // СТОЛИЦА: свой формат; живой каталог /capitals/buildings/ (utils/capitalCatalog.js), фолбэк — capital_buildings.txt.
       if(req.query.type==='capital')return res.json({ok:true,buildings:require('../../utils/capitalCatalog').list()});
-      const personal=require('../../utils/buildingCatalog').fleetCatalog();
-      const map=personal?new Map(personal.map(b=>[b.id,b])):require('../cityStats').buildingsMap();
+      const catalog=require('../../utils/buildingCatalog'),personal=catalog.fleetCatalog();
+      let map=personal?new Map(personal.map(b=>[b.id,b])):catalog.liveAgeMs()===Infinity?new Map():require('../cityStats').buildingsMap();
+      if(req.query.account){
+        try{
+          const name=String(req.query.account),{CitySnapshot,Account}=require('../../db/index');
+          const [snapshot,acc]=await Promise.all([CitySnapshot.findOne({where:{account:name}}),Account.findOne({where:{name}})]);
+          const buildings=snapshot?.buildings?JSON.parse(snapshot.buildings):[];
+          if(acc?.access_token&&Array.isArray(buildings)&&buildings.some(b=>b?.id&&!b.id.startsWith('SPE_')&&(!map.has(b.id)||!(Number(map.get(b.id)?.base_price)>0)))){
+            const api=await ctx.makeApiForAccount(acc.id);
+            map=await catalog.ensureAccountCatalog(api,name,buildings.map(b=>b.id),map);
+          }
+        }catch(e){logger.warn(`[buildings] личный каталог: ${e.message}`);}
+      }
       // Старый живой каталог может не содержать звёздные здания. Резервные определения
       // передаём отдельно только для расчёта показателей, не для цен и действий.
       const statistics_fallback=require('../../utils/buildingCatalog').statisticsFallback([...map.values()]);

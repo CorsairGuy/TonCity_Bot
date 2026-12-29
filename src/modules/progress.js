@@ -393,6 +393,7 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
 
     const price=Math.round(upgradeStep(info,lvl)*policyMult*(1-discount));
 
+    if(!Number.isFinite(price)||price<0){skipped.push(`(${q.x},${q.y}) ${b.id} нет актуальной цены в каталоге`);continue;}
     if(price>left){skipped.push(`(${q.x},${q.y}) ${b.id} ур.${lvl}: цена ${fmt(price)} > остатка бюджета ${fmt(left)}`);continue;}
 
     result.push({...b,upgrade_price:price});
@@ -426,6 +427,7 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
     if(result.length>=freeB)break;
     if(pickedKeys.has(key))continue; // несколько personal/global-целей на одну клетку в одном проходе не бывает, но на всякий случай
     const price=Math.round(upgradeStep(info,lvl)*policyMult*(1-discount));
+    if(!Number.isFinite(price)||price<0){skipped.push(`(${b.x},${b.y}) ${b.id} нет актуальной цены в каталоге`);continue;}
     if(price>left)continue; // не хватает баланса — переходим к следующему по времени кандидату
     result.push({...b,upgrade_price:price});
     pickedKeys.add(key);
@@ -438,8 +440,11 @@ function pickStrategyTargets(current,queue,targets,buildingsMap,discount,policyM
 // доступные конкретному аккаунту тиры; fleet объединяет проверенные ответы всех городов.
 // Здесь только чтение: открытие прогноза не запускает сбор каталогов с игры.
 function upgradeBuildingsMap(){
-  const list=require('../utils/buildingCatalog').fleetCatalog();
-  return list?new Map(list.map(b=>[b.id,b])):cityBuildingsMap();
+  const catalog=require('../utils/buildingCatalog');
+  const list=catalog.fleetCatalog();
+  if(list)return new Map(list.map(b=>[b.id,b]));
+  if(catalog.liveAgeMs&&catalog.liveAgeMs()===Infinity)return new Map();
+  return cityBuildingsMap();
 }
 
 // прогноз действий бота (страница "Карта города" → вкладка "Прогноз") — ЧИСТАЯ функция, без единого
@@ -772,6 +777,13 @@ async function runProgress(api,name,opts={}){
         continue;
       }
       const effectiveTargets=resolveEffectiveTargets(current,personalTargets,globalPlan);
+      // Снимок мог устареть, когда собирался общий каталог. Ищем цены отсутствующих
+      // целей в свежем каталоге именно этого аккаунта, не подставляя исторические цены.
+      if(catalogUtil.ensureAccountCatalog){
+        const cells=new Set([...queue,...effectiveTargets].map(t=>`${Number(t.x)},${Number(t.y)}`));
+        const needed=current.filter(b=>cells.has(`${Number(b.x)},${Number(b.y)}`)).map(b=>b.id);
+        buildingsMap=await catalogUtil.ensureAccountCatalog(api,name,needed,upgradeBuildingsMap());
+      }
       const{picked,consumedQueueKeys,skipped}=pickStrategyTargets(current,queue,effectiveTargets,buildingsMap,discount,upgradeCostMultiplier,free,state.coins);
 
       if(cityMutation.revision(name)!==mapRevision||guildBonuses.current(name)?.revision!==batchGuildRevision)continue;
@@ -785,6 +797,7 @@ async function runProgress(api,name,opts={}){
       // Убираем запись очереди только после отправленного апгрейда, под блокировкой города.
       // Отмена пачки из-за перемещения не должна потерять ещё не выполненную очередь.
       if(!picked.length){
+        if(skipped?.some(reason=>reason.includes('нет актуальной цены')||reason.includes('нет в каталоге зданий'))){const err=new Error('Нет актуальной цены для зданий в плане или очереди');err.transient=true;throw err;}
         const stillBusy=current.filter(b=>b.end&&new Date(b.end).getTime()>Date.now());
         if(stillBusy.length){
           const nextEnd=Math.min(...stillBusy.map(b=>new Date(b.end).getTime()));
@@ -856,7 +869,7 @@ async function runProgress(api,name,opts={}){
         await sleep(30000);
       }
     }
-  }catch(e){logger.error(`[${name}] [progress] ${describeError(e)}`);}
+  }catch(e){logger.error(`[${name}] [progress] ${describeError(e)}`);if(e.transient)throw e;}
 }
 module.exports={
   runProgress,

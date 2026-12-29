@@ -481,11 +481,11 @@ export function CapitalStatsPanel({ coins, crystals, profitCoins, profitCrystals
 // Шкала клетки — от 1-го уровня до цели: (уровень−1)/(цель−1), уровень выше цели = 100%.
 // Пока идёт стройка, игра уже подняла level (realLevel = level−1), строящийся уровень — синий сегмент.
 // Прогресс здания и всего плана — сумма пройденных уровней к сумме нужных.
-interface PlanCell { key: string; level: number; target: number; done: number; wip: number; span: number; cost: number }
-interface PlanSum { done: number; wip: number; span: number; ready: number; building: number; cost: number }
+interface PlanCell { key: string; level: number; target: number; done: number; wip: number; span: number; cost: number | null }
+interface PlanSum { done: number; wip: number; span: number; ready: number; building: number; cost: number; missing: number }
 function planSum(cells: PlanCell[]): PlanSum {
-  const r = { done: 0, wip: 0, span: 0, ready: 0, building: 0, cost: 0 };
-  for (const c of cells) { r.done += c.done; r.wip += c.wip; r.span += c.span; r.cost += c.cost; if (c.done >= c.span) r.ready++; if (c.wip) r.building++; }
+  const r = { done: 0, wip: 0, span: 0, ready: 0, building: 0, cost: 0, missing: 0 };
+  for (const c of cells) { r.done += c.done; r.wip += c.wip; r.span += c.span; if (c.cost === null) r.missing++; else r.cost += c.cost; if (c.done >= c.span) r.ready++; if (c.wip) r.building++; }
   return r;
 }
 const pctOf = (n: number, of: number) => of ? n / of * 100 : 0;
@@ -515,7 +515,7 @@ function cmpKeys(a: (string | number)[], b: (string | number)[]): number {
 export function PlanPanel({ targets, owned, labelFor, upgradeCost, onHover, removed, onMarkRemoved, sortKey }: {
   targets: CityStrategyTarget[]; owned: MapBuilding[]; labelFor: (id: string) => string;
   sortKey?: (id: string) => (string | number)[]; // порядок зданий — как в «Строительстве»; без него — по алфавиту
-  upgradeCost: (id: string, fromLvl: number, toLvl: number) => number; // монет на улучшения fromLvl → toLvl
+  upgradeCost: (id: string, fromLvl: number, toLvl: number) => number | null; // монет на улучшения fromLvl → toLvl
   onHover: (cells: string[] | null) => void; // "x_y" — на карте остаются видны только эти клетки
   // клетки ("x,y"), помеченные к удалению: остаются в списке бледными, из плана уходят при «Сохранить»
   removed: Set<string>; onMarkRemoved: (keys: string[], on: boolean) => void;
@@ -567,7 +567,7 @@ export function PlanPanel({ targets, owned, labelFor, upgradeCost, onHover, remo
                 <Text as="div" sx={muted}>плана выполнено</Text>
               </Box>
               <Box sx={{ flex: 1, minWidth: 0, p: 2, borderRadius: '8px', bg: 'canvas.default' }}>
-                <Text as="div" sx={{ fontSize: 3, lineHeight: 1.1, fontWeight: 'semibold', ...num }}><CoinValue value={fmt(all.cost)} /></Text>
+                <Text as="div" sx={{ fontSize: 3, lineHeight: 1.1, fontWeight: 'semibold', ...num }}>{all.missing ? 'Неизвестно' : <CoinValue value={fmt(all.cost)} />}</Text>
                 <Text as="div" sx={muted}>монет до цели</Text>
               </Box>
             </Box>
@@ -587,7 +587,7 @@ export function PlanPanel({ targets, owned, labelFor, upgradeCost, onHover, remo
                   <Row lead={c.id ? <Thumb id={c.id} size={36} bg="canvas.default" /> : <Box sx={{ width: 36, height: 36 }} />} title={c.name}
                     sub={`${c.done >= c.span ? `ур. ${c.level}` : `${c.level} → ${c.target}`} · ${c.key}`}
                     fill={fillOf(off ? [[FILL_OFF, cb]] : [[FILL_DONE, ca], [FILL_WIP, cb - ca]])} onClick={() => onMarkRemoved([c.key], !off)}
-                    trail={c.cost > 0 ? <Val><CoinValue value={fmtUp(c.cost)} /></Val> : c.done >= c.span ? <Val><Octicon icon={CheckIcon} /></Val> : undefined} />
+                    trail={c.cost === null ? <Val color="attention.fg">Нет цены</Val> : c.cost > 0 ? <Val><CoinValue value={fmtUp(c.cost)} /></Val> : c.done >= c.span ? <Val><Octicon icon={CheckIcon} /></Val> : undefined} />
                 </Box>
               );
             }}</MapPanelWindow>}
