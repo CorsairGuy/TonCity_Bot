@@ -1,6 +1,13 @@
 'use strict';
 module.exports=function(app,{makeApiForAccount,midErr}){
-  const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard'};
+  const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard',puzzles:'/long-night/puzzles'};
+  const puzzleCache=async(id,day)=>{
+    const{seq}=require('../../db/index');
+    const rows=await seq.query('SELECT data FROM game_extra_cache WHERE account_id=? AND kind=? AND ref=? LIMIT 1',{replacements:[id,'long_night_puzzles',String(day)],type:require('sequelize').QueryTypes.SELECT});
+    if(!rows.length)return null;
+    try{const data=JSON.parse(rows[0].data);return data.expiresAt>Date.now()?data:null}catch(_){return null}
+  };
+  const savePuzzleCache=async(id,day,data)=>{const{seq}=require('../../db/index');await seq.query('INSERT INTO game_extra_cache (account_id,kind,ref,data,updated_at) VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE data=VALUES(data),updated_at=VALUES(updated_at)',{replacements:[id,'long_night_puzzles',String(day),JSON.stringify(data),new Date()]});};
   // Повторное открытие страницы делит уже выполняемый GET острова, а не ставит второй запрос в общую очередь.
   const islandReads=new Map();
   async function readIsland(accountId){
@@ -12,7 +19,8 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
       const data=req.params.section==='island'?await readIsland(req.params.accountId):await (await makeApiForAccount(req.params.accountId)).get(path);
       const claims=req.params.section==='event'?Object.fromEntries(['tasks','rewards'].map(section=>[section,require('../../modules/longNightClaims').availableClaims(data,section)])):undefined;
-      res.json({ok:true,data,claims});
+      const rewards=req.params.section==='puzzles'?await puzzleCache(req.params.accountId,data.day).catch(()=>null):undefined;
+      res.json({ok:true,data,claims,rewards});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/collect-all',async(req,res)=>{
@@ -42,6 +50,31 @@ module.exports=function(app,{makeApiForAccount,midErr}){
         return results;
       });
       res.json({ok:true,results});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/puzzles/:type',async(req,res)=>{
+    const type=req.params.type;if(!['skating','sleigh'].includes(type))return res.status(400).json({ok:false,error:'Неизвестная головоломка'});
+    const key='longNightPuzzle:'+req.params.accountId;const ops=require('../lib/opRegistry');
+    if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Головоломка аккаунта уже решается'});
+    try{
+      const output=await ops.run(key,async()=>{
+        const api=await makeApiForAccount(req.params.accountId);
+        const state=await api.get('/long-night/puzzles');const game=state?.[type];
+        if(!game?.board||!Number.isInteger(state.day)||!Number.isInteger(game.fewest))throw Error('Игра вернула некорректное поле головоломки');
+        if(game.perfect)return{already:true,data:state,rewards:await puzzleCache(req.params.accountId,state.day).catch(()=>null)};
+        const event=await api.get('/long-night/');if(event?.can_collect===false)throw Error('Награда недоступна: недостаточно населения города');
+        const moves=require('../../modules/longNightPuzzles').solvePuzzle(type,game.board);
+        if(moves.length!==game.fewest)throw Error(`Решение за ${moves.length} ходов не совпало с минимумом игры (${game.fewest})`);
+        const result=await api.post('/long-night/puzzles/solve',{puzzle:'puzzle_'+type,day:state.day,moves});
+        game.solved=true;game.perfect=true;
+        let rewards=await puzzleCache(req.params.accountId,state.day).catch(()=>null);
+        rewards=rewards||{expiresAt:Date.now()+Math.max(1,Number(state.ends_in_seconds)||86400)*1000,earned:{}};
+        if(!rewards.earned||typeof rewards.earned!=='object')rewards.earned={};
+        const earned=Number(result?.snowflakes);if(Number.isFinite(earned))rewards.earned[type]=(Number(rewards.earned[type])||0)+earned;
+        let cacheError=false;try{await savePuzzleCache(req.params.accountId,state.day,rewards)}catch(_){cacheError=true;}
+        return{data:state,rewards,earned:Number.isFinite(earned)?earned:null,cacheError};
+      });
+      res.json({ok:true,...output});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/:accountId/claim',async(req,res)=>{

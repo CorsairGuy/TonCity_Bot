@@ -1,0 +1,23 @@
+'use strict';
+const assert=require('node:assert/strict'),Module=require('node:module');
+const{solveSkating,solveSleigh}=require('../../src/modules/longNightPuzzles');
+const skate={size:5,start:{x:0,y:0},exit:{x:4,y:2},drifts:[{x:4,y:3}]};
+const sleigh={size:4,pieces:[{x:0,y:1,length:2,vertical:false},{x:2,y:0,length:2,vertical:true}]};
+assert.deepEqual(solveSkating(skate),[{piece:0,x:1,y:0},{piece:0,x:0,y:1}]);
+assert.deepEqual(solveSleigh(sleigh),[{piece:1,x:0,y:2},{piece:0,x:2,y:0}]);
+assert.throws(()=>solveSkating({...skate,drifts:[{x:0,y:0}]}));
+assert.throws(()=>solveSleigh({size:4,pieces:[{x:0,y:1,length:2,vertical:false},{x:1,y:1,length:2,vertical:true}]}));
+const routes={},posts=[],cache=new Map();let canCollect=true;
+const state={day:3,ends_in_seconds:3600,skating:{board:skate,fewest:2,solved:false,perfect:false,reward:{solved:10,perfect:5}},sleigh:{board:sleigh,fewest:2,solved:false,perfect:false,reward:{solved:10,perfect:5}}};
+const db={seq:{query:async(sql,opts)=>{if(sql.startsWith('SELECT'))return cache.has(String(opts.replacements[0]))?[{data:cache.get(String(opts.replacements[0]))}]:[];cache.set(String(opts.replacements[0]),opts.replacements[3]);}}};
+const game={get:async p=>{if(p==='/long-night/puzzles')return structuredClone(state);if(p==='/long-night/')return{can_collect:canCollect};throw Error(p)},post:async(p,b)=>{posts.push({p,b});const t=b.puzzle.slice(7);state[t].solved=true;state[t].perfect=true;return{snowflakes:15}}};
+const original=Module._load;Module._load=function(id,parent,...rest){if(id==='../../db/index')return db;if(id==='sequelize')return{QueryTypes:{SELECT:'SELECT'}};return original.call(this,id,parent,...rest)};
+require('../../src/web/routes/longNight')({get:(p,f)=>routes['GET '+p]=f,post:(p,f)=>routes['POST '+p]=f},{makeApiForAccount:async()=>game,midErr:e=>e.message});
+async function call(type,accountId='1'){let code=200,out;const res={status(n){code=n;return this},json(x){out=x;return this}};await routes['POST /api/long-night/:accountId/puzzles/:type']({params:{accountId,type}},res);return{code,out}}
+(async()=>{let r=await call('skating');assert.equal(r.out.earned,15);assert.equal(r.out.rewards.earned.skating,15);assert.deepEqual(posts[0],{p:'/long-night/puzzles/solve',b:{puzzle:'puzzle_skating',day:3,moves:solveSkating(skate)}});
+ r=await call('sleigh');assert.equal(r.out.earned,15);assert.equal(r.out.rewards.earned.skating,15);assert.equal(r.out.rewards.earned.sleigh,15);
+ r=await call('skating');assert.equal(r.out.already,true);assert.equal(posts.length,2,'уже решённая игра не отправляется повторно');
+ state.skating.perfect=false;state.skating.fewest=1;r=await call('skating','2');assert.equal(r.code,500);assert.match(r.out.error,/не совпало/);assert.equal(posts.length,2);
+ state.skating.fewest=2;canCollect=false;r=await call('skating','2');assert.equal(r.code,500);assert.match(r.out.error,/населения/);assert.equal(posts.length,2);
+ console.log('PASS winter puzzles: shortest paths, game payload, separate rewards, finished/changed boards and eligibility');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>{Module._load=original});
