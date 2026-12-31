@@ -45,7 +45,13 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
    }}catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,error:`${String(e)} · обновите данные перед повтором`,notice:earned.length?`Получено: ${earned.join(', ')}`:x.notice}:x));}
   }}finally{setBulk(false);setSummary(`Открыто подарков: ${opened}, ошибок аккаунтов: ${fail}`);}
  }
- const preferredAccounts=[{name:'Шабарова Алена',playerId:'2138539297'},{name:'Account #18',playerId:'7395744510'},{name:'Account #22',playerId:'7893878546'},{name:'Account #32',playerId:'7526612958'},{name:'Account #35',playerId:'7989552990'},{name:'DEPO Электроникс',playerId:'1051622958'}];
+ const preferredAccounts=[{name:'Шабарова Алена',playerId:'2138539297'},{name:'Account #18',playerId:'7395744510'},{name:'Account #22',playerId:'7893878546'},{name:'Account #32',playerId:'7526612958'},{name:'Account #35',playerId:'7989552990'},{name:'DEPO Электроникс',playerId:'1051622958'},
+  {name:'Great Buffalo',playerId:'313070498'},{name:'𝕒𝕕𝕧𝕒𝕟𝕔𝕖𝕣',playerId:'712014882'},
+  {name:'Liahkim',playerId:'418832198'},{name:'Николай',playerId:'1823605925'},
+  {name:'Миидзучи Рэйко ™ ム',playerId:'767702956'},{name:'Скиталец',playerId:'2080164246'},
+  {name:'Eugene Burhovetsky',playerId:'171016603'},{name:'Данил Соловьёв',playerId:'76201733'},
+  {name:'Xxxbtc',playerId:'422688214'},{name:'𝕊𝕄𝔹',playerId:'6566608370'},
+  {name:'Ханат Вьюсов',playerId:'1679471634'},{name:'Alex',playerId:'6996892383'}];
  const preferred=preferredAccounts.map(item=>({...item,row:rows.find(row=>ownIds[row.id]===item.playerId)}));
  const preferredIds=new Set(preferred.flatMap(x=>x.row?[x.row.id]:[]));
  const ownRecipient=(row:Row,priority=0):Recipient=>({key:`account:${row.id}`,name:row.name,accountId:row.id,playerId:ownIds[row.id],priority});
@@ -74,7 +80,7 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
  }
  const rewards=(v:unknown)=>Array.isArray(v)?<Box sx={{display:'flex',gap:2,flexWrap:'wrap'}}>{v.map((r:Obj,i:number)=>{const id=Number(r.item_id),meta=ITEMS_BY_ID[id],name=meta?.name??catalogItemName(catalog.get(id))??(id?`Предмет #${id}`:String(r.name??r.type??'Награда')),src=meta?itemImgSrc(meta.tag):catalogItemImg(id,catalog.get(id));return <Label key={i}>{src&&<img src={src} alt="" style={{width:20,height:20,verticalAlign:'middle',objectFit:'contain',marginRight:4}}/>}{name} × {r.amount??r.count??1}</Label>})}</Box>:null;
  return <Box sx={{p:3}}>{giftDialog&&<Dialog title="Отправить подарки" onClose={()=>setGiftDialog(false)} width="large" renderFooter={()=><Dialog.Footer><Button onClick={()=>setGiftDialog(false)}>Отмена</Button><Button variant="primary" disabled={!plans.length||bulk} onClick={()=>void bulkGifts()}>Отправить ({plans.length})</Button></Dialog.Footer>}><Text>Выбрано {recipients.length} из {rows.length}. Отмеченные и найденные вручную получатели имеют приоритет перед остальными аккаунтами бота.</Text>
- <Box sx={{display:'flex',gap:2,alignItems:'center',flexWrap:'wrap',my:2}}><Text sx={{fontWeight:'bold',flex:1}}>Аккаунты со скриншота</Text><Button size="small" disabled={ownLoading} onClick={selectAll}>Выбрать все</Button></Box>
+ <Box sx={{display:'flex',gap:2,alignItems:'center',flexWrap:'wrap',my:2}}><Text sx={{fontWeight:'bold',flex:1}}>Избранные аккаунты</Text><Button size="small" disabled={ownLoading} onClick={selectAll}>Выбрать все</Button></Box>
  <Box sx={{display:'flex',gap:2,flexWrap:'wrap'}}>{preferred.map(entry=>{const {name}=entry,item=preferredRecipient(entry);return <Box key={name} as="label" sx={{display:'inline-flex',gap:1,alignItems:'center',p:2,border:'1px solid',borderColor:'border.muted',borderRadius:1}}><Checkbox disabled={ownLoading} checked={recipients.some(x=>x.key===item.key)} onChange={e=>chooseRecipient(item,e.target.checked)}/><Text>{name}</Text></Box>})}</Box>
  <Box sx={{display:'flex',gap:2,flexWrap:'wrap',my:3}}><TextInput placeholder="Имя, @username или игровой ID" value={lookup} onChange={e=>setLookup(e.target.value)}/><Button loading={lookupBusy} disabled={ownLoading||lookupBusy||!lookup.trim()||!senders.length} onClick={()=>void searchPlayers()}>Найти игрока</Button></Box>{dialogError&&<Flash variant="danger" sx={{mb:2}}>{dialogError}</Flash>}
  {lookupResults.map(item=><Box key={item.key} as="label" sx={{display:'flex',gap:2,alignItems:'center',my:1}}><Checkbox disabled={ownLoading} checked={recipients.some(x=>x.key===item.key)} onChange={e=>chooseRecipient(item,e.target.checked)}/><Text>{item.name}</Text>{recipients.some(x=>x.key===item.key&&x.priority===0)&&<Button size="small" onClick={e=>{e.preventDefault();chooseRecipient(item,true)}}>Повысить приоритет</Button>}</Box>)}
