@@ -1,0 +1,13 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),Module=require('node:module');
+const ts=require('../../src/web/client/node_modules/typescript');
+const path=require('node:path').resolve(__dirname,'../../src/web/client/src/longNightGiftOpening.ts');
+const output=ts.transpileModule(fs.readFileSync(path,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
+const mod=new Module(path,module);mod.filename=path;mod.paths=module.paths;mod._compile(output,path);
+const {availableGiftIds}=mod.exports;
+assert.deepEqual(availableGiftIds(undefined),[]);
+assert.deepEqual(availableGiftIds({opens_left:0,waiting:[{id:1}]}),[]);
+assert.deepEqual(availableGiftIds({opens_left:2,waiting:[{id:1},{id:2},{id:3}]}),[1,2]);
+assert.deepEqual(availableGiftIds({opens_left:10,waiting:[{id:1},{id:'1'},{},{id:'2'}]}),[1,'2']);
+assert.deepEqual(availableGiftIds({opens_left:1,waiting:[]}),[]);
+console.log('PASS gift opening limits and deduplication');
