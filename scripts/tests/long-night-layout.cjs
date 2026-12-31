@@ -14,4 +14,6 @@ assert(Math.abs(m.score(state)-result.estimatedRate)<1e-8);
 assert.throws(()=>prepare({...island,pieces:[...island.pieces,{kind:'observatory',x:0,y:-1,rate:0}]}),/ещё не сверены с игрой/);
 assert.throws(()=>prepare({...island,pieces:island.pieces.map((p,i)=>i===0?{...p,granted:true}:p)}),/не совпали/);
 assert.throws(()=>prepare({...island,rate:999}),/не совпало/);
+const changedMechanics={...island,rate:island.rate+1,pieces:island.pieces.map(p=>p.kind==='bakery'?{...p,rate:1}:p)};
+assert.throws(()=>prepare(changedMechanics),/не воспроизводит выработку/);
 console.log('PASS: поиск улучшает тепло, план состоит из допустимых ходов, неподтверждённые механики и неверные данные блокируются');

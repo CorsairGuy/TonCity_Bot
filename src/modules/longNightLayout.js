@@ -60,6 +60,8 @@ function prepare(island){
   for(let i=0;i<pieces.length;i++){if(pieces[i].kind!=='lantern'&&!d[i].lit)return -Infinity;total+=bases[i]*d[i].factor}
   return total;
  }
+ const expectedRate=score(current);
+ if(!Number.isFinite(expectedRate)||Math.abs(expectedRate-island.rate)>Math.max(.05,island.rate*1e-6))throw Error('Модель не воспроизводит выработку острова: автоматический расчёт отключён');
  return {pieces,plots,current,lit,score,treeRadius};
 }
 function planMoves(model,target){
