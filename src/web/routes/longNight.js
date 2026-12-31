@@ -15,6 +15,11 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     if(!pending){pending=(async()=>{const api=await makeApiForAccount(accountId);return api.get(paths.island)})();islandReads.set(accountId,pending);}
     try{return await pending}finally{if(islandReads.get(accountId)===pending)islandReads.delete(accountId)}
   }
+  app.get('/api/long-night/gift-recipients',async(req,res)=>{
+    try{const{Account}=require('../../db/index'),accounts=await Account.findAll({attributes:['id','name','access_token'],order:[['id','ASC']]});
+      const data=accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>{let uid=null;try{const value=JSON.parse(Buffer.from(a.access_token.split('.')[1],'base64url').toString('utf8')).tg_uid;if(value&&/^\d+$/.test(String(value)))uid=String(value)}catch(_){}return{id:a.id,name:a.name,playerId:uid}});res.json({ok:true,data});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.get('/api/long-night/:accountId/gift-players',async(req,res)=>{
     try{const search=String(req.query.search||'').trim();if(search.length>80)return res.status(400).json({ok:false,error:'Слишком длинный поиск'});
       const api=await makeApiForAccount(req.params.accountId);res.json({ok:true,data:await api.get('/long-night/gifts/players?search='+encodeURIComponent(search))});
@@ -48,6 +53,15 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       const player=Array.isArray(players)?players.find(p=>String(p.id)===String(uid)):null;
       if(!player)return res.status(409).json({ok:false,error:'Игра не нашла этот аккаунт среди получателей подарков'});
       if(Number(player.again_in_days)>0)return res.status(409).json({ok:false,error:`Этому игроку можно подарить снова через ${player.again_in_days} дн.`});
+      const result=await api.post('/long-night/gifts/give',{to:player.id});let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/gift-player-give',async(req,res)=>{
+    const id=req.body?.id;if(!(typeof id==='string'&&/^\d+$/.test(id))&&!(Number.isSafeInteger(id)&&id>0))return res.status(400).json({ok:false,error:'Некорректный игровой ID'});
+    try{const api=await makeApiForAccount(req.params.accountId),players=await api.get('/long-night/gifts/players?search='+encodeURIComponent(String(id)));
+      const player=Array.isArray(players)?players.find(p=>String(p.id)===String(id)):null;
+      if(!player)return res.status(409).json({ok:false,error:'Игра не нашла получателя'});
+      if(Number(player.again_in_days)>0)return res.status(409).json({ok:false,error:`Повторный подарок доступен через ${player.again_in_days} дн.`});
       const result=await api.post('/long-night/gifts/give',{to:player.id});let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
