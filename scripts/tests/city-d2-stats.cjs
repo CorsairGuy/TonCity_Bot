@@ -30,3 +30,12 @@ assert(without.some(r=>r.x===6&&r.y===6&&r.dx===-1&&r.length===3));
 assert(withPrism.some(r=>r.x===6&&r.y===4&&r.dx===-1));
 assert(withPrism.length>without.length);
 console.log('PASS: геометрия потоков реагирует на призму и кристаллы');
+// Проверяем пример, который можно собрать целиком в основной секции района.
+const sections=JSON.parse(fs.readFileSync('config/city_sections.json','utf8'));
+const core=new Set(sections.find(s=>s.id==='d2_core').coordinates.map(p=>`${p.x},${p.y}`));
+const example=[[2003,4],[2008,4],[2008,8],[2003,8]];
+for(const [x,y] of example)assert(core.has(`${x},${y}`));
+const placement=example.slice(0,3).map(([x,y])=>({id:'SER_grand_prism.png',x,y,level:1}));placement.push(house(2003,8));
+assert.equal(server.computeCityStats(placement,map).population,7500000);
+assert.equal(client.computeCityStats(placement,map).population,7500000);
+console.log('PASS: три призмы создают пересечение +50% на открываемой клетке основной секции');

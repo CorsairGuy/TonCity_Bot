@@ -83,9 +83,56 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
     finally{islandReads.delete(req.params.accountId);}
   });
+  // План привязан к актуальному снимку и аккаунту; повторное применение невозможно.
+  const islandPlans=new Map();
+  const islandLayoutKey=id=>'longNightLayout:'+id;
+  function layoutFingerprint(d){return JSON.stringify({running:d.running,day:d.day,fire:d.fire,rate:d.rate,tree:d.tree?.rate,board:(d.board||[]).map(c=>[c.x,c.y,c.ground,!!c.lit]),pieces:(d.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null,p.x,p.y,p.rate??null,!!p.granted,!!p.lit])});}
+  app.post('/api/long-night/:accountId/island-layout/optimize',async(req,res)=>{
+    const id=req.params.accountId,ops=require('../lib/opRegistry'),key=islandLayoutKey(id);
+    if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Расстановка уже рассчитывается или применяется'});
+    try{const result=await ops.run(key,async()=>{
+      const island=await readIsland(id),fingerprint=layoutFingerprint(island);
+      const plan=await require('../../modules/longNightLayoutWorker').calculate(island);
+      const token=require('node:crypto').randomUUID();islandPlans.set(id,{token,fingerprint,plan,expires:Date.now()+10*60*1000});
+      return {token,...plan};
+    });res.json({ok:true,...result});}catch(e){res.status(400).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/island-layout/apply',async(req,res)=>{
+    const id=req.params.accountId,ops=require('../lib/opRegistry'),key=islandLayoutKey(id),saved=islandPlans.get(id);
+    if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Расстановка уже рассчитывается или применяется'});
+    if(!saved||saved.token!==req.body?.token||saved.expires<Date.now())return res.status(409).json({ok:false,error:'План устарел. Рассчитайте расстановку заново.'});
+    islandPlans.delete(id);let completed=0;
+    try{const result=await ops.run(key,async()=>{
+      const api=await makeApiForAccount(id);let state=await api.get(paths.island);
+      if(layoutFingerprint(state)!==saved.fingerprint)throw Error('Остров изменился после расчёта. Рассчитайте план заново.');
+      let expected=state;
+      for(const move of saved.plan.moves){
+        state=await api.get(paths.island);
+        if(layoutFingerprint(state)!==layoutFingerprint(expected))throw Error('Остров изменился во время перемещений. Выполнение остановлено.');
+        const piece=state.pieces?.[move.piece],cell=state.board?.find(c=>c.x===move.to.x&&c.y===move.to.y);
+        if(!piece||piece.kind!==move.kind||(piece.resident??null)!==move.resident||piece.x!==move.from.x||piece.y!==move.from.y||!cell||cell.ground!=='plot'||(piece.kind!=='lantern'&&!cell.lit)||state.pieces.some(p=>p.x===move.to.x&&p.y===move.to.y))throw Error('Следующее перемещение больше недоступно. Выполнение остановлено.');
+        let returned;
+        try{returned=await api.post('/long-night/island/move',{piece:move.piece,x:move.to.x,y:move.to.y});completed++;}
+        catch(error){
+          // Ответ мог потеряться после успешного хода. Не повторяем запрос и проверяем клетку.
+          let observed;try{observed=await api.get(paths.island)}catch(_){throw Error('Игра не подтвердила результат перемещения. Обновите остров перед повтором.');}
+          const moved=observed.pieces?.[move.piece];
+          if(moved&&moved.kind===move.kind&&(moved.resident??null)===move.resident&&moved.x===move.to.x&&moved.y===move.to.y)completed++;
+          throw Error('Перемещения остановлены после ошибки ответа игры. Обновите остров перед повтором.');
+        }
+        expected=returned?.pieces&&returned?.board?returned:await api.get(paths.island);
+        const moved=expected.pieces?.[move.piece];
+        if(!moved||moved.kind!==move.kind||(moved.resident??null)!==move.resident||moved.x!==move.to.x||moved.y!==move.to.y)throw Error('Игра не подтвердила перемещение. Выполнение остановлено.');
+      }
+      return {completed,data:expected,estimatedRate:saved.plan.estimatedRate};
+    });res.json({ok:true,...result});}catch(e){res.status(409).json({ok:false,completed,error:midErr(e)});}
+    finally{islandReads.delete(id);}
+  });
   app.post('/api/long-night/:accountId/island/:action',async(req,res)=>{
     const action=req.params.action;
     if(!['collect','upgrade-tree','build','settle','move','upgrade','santa'].includes(action))return res.status(400).json({ok:false,error:'Неизвестное действие'});
+    const layoutKey=islandLayoutKey(req.params.accountId);
+    if(require('../lib/opRegistry').statusOf([layoutKey])[layoutKey])return res.status(409).json({ok:false,error:'Дождитесь завершения расстановки острова'});
     try{const api=await makeApiForAccount(req.params.accountId);const body={...(req.body||{})};
       if(['upgrade-tree','santa','build','upgrade','move','settle'].includes(action)){
         const island=await api.get('/long-night/island');
