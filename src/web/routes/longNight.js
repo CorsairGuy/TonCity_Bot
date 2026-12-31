@@ -1,6 +1,6 @@
 'use strict';
 module.exports=function(app,{makeApiForAccount,midErr}){
-  const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard',puzzles:'/long-night/puzzles'};
+  const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard',puzzles:'/long-night/puzzles',gifts:'/long-night/gifts',offers:'/long-night/offers'};
   const puzzleCache=async(id,day)=>{
     const{seq}=require('../../db/index');
     const rows=await seq.query('SELECT data FROM game_extra_cache WHERE account_id=? AND kind=? AND ref=? LIMIT 1',{replacements:[id,'long_night_puzzles',String(day)],type:require('sequelize').QueryTypes.SELECT});
@@ -15,12 +15,36 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     if(!pending){pending=(async()=>{const api=await makeApiForAccount(accountId);return api.get(paths.island)})();islandReads.set(accountId,pending);}
     try{return await pending}finally{if(islandReads.get(accountId)===pending)islandReads.delete(accountId)}
   }
+  app.get('/api/long-night/:accountId/gift-players',async(req,res)=>{
+    try{const search=String(req.query.search||'').trim();if(search.length>80)return res.status(400).json({ok:false,error:'Слишком длинный поиск'});
+      const api=await makeApiForAccount(req.params.accountId);res.json({ok:true,data:await api.get('/long-night/gifts/players?search='+encodeURIComponent(search))});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.get('/api/long-night/:accountId/:section',async(req,res)=>{
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
       const data=req.params.section==='island'?await readIsland(req.params.accountId):await (await makeApiForAccount(req.params.accountId)).get(path);
       const claims=req.params.section==='event'?Object.fromEntries(['tasks','rewards'].map(section=>[section,require('../../modules/longNightClaims').availableClaims(data,section)])):undefined;
       const rewards=req.params.section==='puzzles'?await puzzleCache(req.params.accountId,data.day).catch(()=>null):undefined;
       res.json({ok:true,data,claims,rewards});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/gift-action',async(req,res)=>{
+    const {action,id}=req.body||{};if(!['give','open'].includes(action)||!(typeof id==='string'||Number.isSafeInteger(id))||!String(id).length||String(id).length>100)return res.status(400).json({ok:false,error:'Некорректный подарок'});
+    try{const api=await makeApiForAccount(req.params.accountId);const result=await api.post('/long-night/gifts/'+action,action==='give'?{to:id}:{id});
+      let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/offer-buy',async(req,res)=>{
+    const {day,price}=req.body||{};if(!Number.isInteger(day)||!price||typeof price!=='object')return res.status(400).json({ok:false,error:'Некорректное предложение'});
+    try{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.offers),offer=state?.offer,current=offer?.price;
+      if(state?.day!==day||!offer||offer.bought||!current||current.stars||current.nanotons||(!current.coins&&!current.crystals)||JSON.stringify(current)!==JSON.stringify(price))return res.status(409).json({ok:false,error:'Предложение изменилось или оплата недоступна; обновите данные'});
+      const result=await api.post('/long-night/offers/buy',{day});let data=null;try{data=await api.get(paths.offers)}catch(_){}res.json({ok:true,result,data});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/offer-claim',async(req,res)=>{
+    const tier=req.body?.tier;if(!Number.isInteger(tier)||tier<=0)return res.status(400).json({ok:false,error:'Некорректная награда'});
+    try{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.offers),step=state?.steps?.find(x=>x.offers===tier&&!x.claimed&&state.bought>=x.offers);if(!step)return res.status(409).json({ok:false,error:'Награда недоступна; обновите данные'});
+      const result=await api.post('/long-night/claim',{kind:'offers',tier});let data=null;try{data=await api.get(paths.offers)}catch(_){}res.json({ok:true,result,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/collect-all',async(req,res)=>{

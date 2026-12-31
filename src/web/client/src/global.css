@@ -261,7 +261,7 @@ html[data-theme="dark"] .version-changes { background: rgb(110 118 129 / 20%); }
 .ic-common,.ic-basic,.ic-shard_common,.ic-mystery_common       { --rc: #8c959f; background: rgba(110,118,129,.14); border: 1px solid rgba(110,118,129,.5); }
 .ic-uncommon,.ic-advanced,.ic-shard_uncommon,.ic-mystery_uncommon { --rc: #27ae60; background: rgba(39,174,96,.10); border: 1px solid rgba(39,174,96,.5); }
 .ic-rare,.ic-elite,.ic-shard_rare,.ic-mystery_rare,.ic-policy_pack_rare             { --rc: #238fd5; background: rgba(35,143,213,.12); border: 1px solid rgba(35,143,213,.5); }
-.ic-component,.ic-epic,.ic-reform_stone_epic,.ic-premium,.ic-shard_epic,.ic-mystery_epic,.ic-policy_pack_epic { --rc: #a92fdc; background: rgba(169,47,220,.14); border: 1px solid rgba(169,47,220,.5); }
+.ic-component,.ic-epic,.ic-hot_cocoa,.ic-reform_stone_epic,.ic-premium,.ic-shard_epic,.ic-mystery_epic,.ic-policy_pack_epic { --rc: #a92fdc; background: rgba(169,47,220,.14); border: 1px solid rgba(169,47,220,.5); }
 .ic-legendary,.ic-reform_stone_legendary,.ic-ultimate,.ic-masterplan,.ic-blueprint_tome,.ic-shard_legendary,.ic-mystery_legendary,.ic-snowflake,.ic-policy_pack_legendary { --rc: #e1b40c;
   background: linear-gradient(45deg, rgba(241,196,15,.16), rgba(241,196,15,.24) 50%, rgba(241,196,15,.16));
   border: 1px solid rgba(241,196,15,.55);
@@ -288,7 +288,7 @@ html[data-theme="dark"] .version-changes { background: rgb(110 118 129 / 20%); }
    "Зимний набор" (крапивно-малиновый), НЕ как мифик (оранжевый) — подтверждено пользователем
    вживую (30.07.2026, диалог открытия набора политик показал "Мифический осколок" и "Вечный
    осколок" рядом — цвета должны различаться). */
-.ic-shard_eternal,.ic-mystery_eternal,.ic-winter { --rc: #dc143c;
+.ic-shard_eternal,.ic-mystery_eternal,.ic-winter,.ic-frost { --rc: #dc143c;
   background: linear-gradient(45deg, rgba(220,20,60,.10), rgba(220,20,60,.18) 50%, rgba(220,20,60,.10));
   border: 1px solid rgba(220,20,60,.5);
 }
@@ -532,14 +532,14 @@ html[data-theme="dark"] :is(.ic-common,.ic-basic,.ic-shard_common,.ic-mystery_co
 html[data-theme="dark"] .ic-common,html[data-theme="dark"] .ic-basic,html[data-theme="dark"] .ic-shard_common,html[data-theme="dark"] .ic-mystery_common { background: rgba(139,148,158,.14); border-color: rgba(139,148,158,.4); }
 html[data-theme="dark"] .ic-uncommon,html[data-theme="dark"] .ic-advanced,html[data-theme="dark"] .ic-shard_uncommon,html[data-theme="dark"] .ic-mystery_uncommon { background: rgba(39,174,96,.08); border-color: rgba(39,174,96,.4); }
 html[data-theme="dark"] .ic-rare,html[data-theme="dark"] .ic-elite,html[data-theme="dark"] .ic-shard_rare,html[data-theme="dark"] .ic-mystery_rare,html[data-theme="dark"] .ic-policy_pack_rare { background: rgba(35,143,213,.15); border-color: rgba(35,143,213,.4); }
-html[data-theme="dark"] .ic-component,html[data-theme="dark"] .ic-reform_stone_epic,html[data-theme="dark"] .ic-epic,html[data-theme="dark"] .ic-premium,html[data-theme="dark"] .ic-shard_epic,html[data-theme="dark"] .ic-mystery_epic,html[data-theme="dark"] .ic-policy_pack_epic { background: rgba(169,47,220,.2); border-color: rgba(169,47,220,.3); }
+html[data-theme="dark"] .ic-component,html[data-theme="dark"] .ic-hot_cocoa,html[data-theme="dark"] .ic-reform_stone_epic,html[data-theme="dark"] .ic-epic,html[data-theme="dark"] .ic-premium,html[data-theme="dark"] .ic-shard_epic,html[data-theme="dark"] .ic-mystery_epic,html[data-theme="dark"] .ic-policy_pack_epic { background: rgba(169,47,220,.2); border-color: rgba(169,47,220,.3); }
 html[data-theme="dark"] .ic-legendary,html[data-theme="dark"] .ic-reform_stone_legendary,html[data-theme="dark"] .ic-ultimate,html[data-theme="dark"] .ic-masterplan,html[data-theme="dark"] .ic-blueprint_tome,html[data-theme="dark"] .ic-shard_legendary,html[data-theme="dark"] .ic-mystery_legendary,html[data-theme="dark"] .ic-snowflake,html[data-theme="dark"] .ic-policy_pack_legendary {
   background: linear-gradient(45deg, rgba(241,196,15,.35), rgba(241,196,15,.45) 50%, rgba(241,196,15,.35));
 }
 html[data-theme="dark"] .ic-key,html[data-theme="dark"] .ic-mythic,html[data-theme="dark"] .ic-reform_stone_mythic,html[data-theme="dark"] .ic-shard_mythic,html[data-theme="dark"] .ic-mystery_mythic,html[data-theme="dark"] .ic-policy_pack_mythic,html[data-theme="dark"] .ic-eternal {
   background: linear-gradient(45deg, rgba(211,84,0,.15), rgba(211,84,0,.3) 50%, rgba(211,84,0,.15));
 }
-html[data-theme="dark"] .ic-shard_eternal,html[data-theme="dark"] .ic-mystery_eternal,html[data-theme="dark"] .ic-winter {
+html[data-theme="dark"] .ic-shard_eternal,html[data-theme="dark"] .ic-mystery_eternal,html[data-theme="dark"] .ic-winter,html[data-theme="dark"] .ic-frost {
   background: linear-gradient(45deg, rgba(220,20,60,.15), rgba(220,20,60,.3) 50%, rgba(220,20,60,.15));
 }
 

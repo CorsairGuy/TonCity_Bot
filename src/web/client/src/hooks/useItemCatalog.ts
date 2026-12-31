@@ -49,11 +49,11 @@ const RARITY_RU: Record<string, string> = {
 };
 const PACK_RU: Record<string, string> = {
   basic: 'Базовый', advanced: 'Продвинутый', elite: 'Элитный', premium: 'Премиум',
-  ultimate: 'Ультимейт', winter: 'Зимний', crystal: 'Алмазный', summer: 'Летний',
+  ultimate: 'Ультимейт', frost: 'Морозный', winter: 'Зимний', crystal: 'Алмазный', summer: 'Летний',
   policy_rare: 'Редкий', policy_epic: 'Эпический', policy_legendary: 'Легендарный', policy_mythic: 'Мифический',
 };
 const SIMPLE_RU: Record<string, string> = {
-  masterplan: 'Мастерплан', component: 'Компонент', snowflake: 'Снежинка', ticket: 'Билет',
+  hot_cocoa: 'Горячее какао', masterplan: 'Мастерплан', component: 'Компонент', snowflake: 'Снежинка', ticket: 'Билет',
   blueprint_tome: 'Чертёж',
   reform_stone_epic: 'Камень реформ (эпический)',
   reform_stone_legendary: 'Камень реформ (легендарный)',

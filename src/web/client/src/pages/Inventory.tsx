@@ -5,18 +5,13 @@ import { api, type InventoryItem } from '../api';
 import { useFlash } from '../hooks/useFlash';
 import { LoadError, errText } from '../components/LoadError';
 import { useResumableRefresh } from '../hooks/useResumableRefresh';
-import { ITEMS_BY_ID, itemImgSrc, fmt, itemTypeGroupRank, rarityRankFromTag } from '../utils';
+import { ITEMS_BY_ID, itemImgSrc, fmt } from '../utils';
 
-// общий компаратор: сначала тип предмета (ящики/материалы/ускорители/остальное), внутри — по
-// редкости (высокая→низкая), остаток — по количеству (чем больше, тем выше)
-function compareItems(aId: number, bId: number, aQty: number, bQty: number): number {
-  const ga = itemTypeGroupRank(aId), gb = itemTypeGroupRank(bId);
-  if (ga !== gb) return ga - gb;
-  const metaA = ITEMS_BY_ID[aId], metaB = ITEMS_BY_ID[bId];
-  const ra = metaA ? rarityRankFromTag(metaA.tag) : 99;
-  const rb = metaB ? rarityRankFromTag(metaB.tag) : 99;
-  if (ra !== rb) return ra - rb;
-  return bQty - aQty;
+// Порядок вкладки предметов совпадает с текущим бандлом игры. Неизвестные ID остаются в конце.
+const GAME_ITEM_ORDER = [43,38,37,36,35,45,14,42,12,13,44,41,15,40,34,33,32,31,11,10,9,8,7,6,39,5,4,3,2,1,0];
+function compareItems(aId: number, bId: number, _aQty: number, _bQty: number): number {
+  const a=GAME_ITEM_ORDER.indexOf(aId),b=GAME_ITEM_ORDER.indexOf(bId);
+  return (a<0?GAME_ITEM_ORDER.length:a)-(b<0?GAME_ITEM_ORDER.length:b);
 }
 // новые предметы (билеты, летний/алмазный набор, камни реформ) в статическом справочнике не
 // прописаны — их имя и картинку берём из каталога, который бот забрал у игры

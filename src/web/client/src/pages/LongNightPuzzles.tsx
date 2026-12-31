@@ -11,7 +11,7 @@ type Row={id:number;name:string;loading:boolean;data?:State;rewards?:Rewards|nul
 const games:{kind:Kind;name:string}[]=[{kind:'skating',name:'Каток'},{kind:'sleigh',name:'Сани Деда Мороза'}];
 async function request(url:string,init?:RequestInit){const r=await fetch(url,init),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||`HTTP ${r.status}`);return j;}
 export function LongNightPuzzles(){
- const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState<number|null>(null),[error,setError]=useState('');
+ const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState<number|null>(null),[bulk,setBulk]=useState(false),[error,setError]=useState('');
  const generation=useRef(0);
  const load=useCallback(async()=>{
   const run=++generation.current;setLoading(true);setError('');
@@ -28,8 +28,16 @@ export function LongNightPuzzles(){
   finally{if(run===generation.current)setLoading(false);}
  },[]);
  useEffect(()=>{void load();return()=>{generation.current++}},[load]);
+ const eligible=rows.filter(row=>!row.loading&&row.data&&games.some(({kind})=>{const game=row.data?.[kind];return game&&!game.solved&&!game.perfect}));
+ async function solveAll(){
+  if(bulk||busy!==null||loading||!eligible.length)return;setBulk(true);
+  try{for(const row of eligible){let data=row.data;for(const {kind} of games){const game=data?.[kind];if(!game||game.solved||game.perfect)continue;
+   try{const j=await request(`/api/long-night/${row.id}/puzzles/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});data=j.data;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data,rewards:j.rewards,error:undefined,notice:j.already?'Уже решено идеально':`Получено: ${j.earned??'—'} снежинок`}:x));}
+   catch(e){setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:String(e)}:x));break;}
+  }}}finally{setBulk(false);}
+ }
  async function solve(row:Row,kind:Kind){
-  if(busy!==null||row.loading)return;setBusy(row.id);
+  if(busy!==null||bulk||row.loading)return;setBusy(row.id);
   setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:undefined,notice:undefined}:x));
   try{
    const j=await request(`/api/long-night/${row.id}/puzzles/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
@@ -37,14 +45,14 @@ export function LongNightPuzzles(){
   }catch(e){setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:String(e)}:x));}
   finally{setBusy(null);}
  }
- return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button leadingVisual={SyncIcon} onClick={()=>void load()} disabled={loading||busy!==null}>Обновить</Button></Box>
+ return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button variant="primary" leadingVisual={GiftIcon} loading={bulk} disabled={bulk||loading||busy!==null||eligible.length===0} onClick={()=>void solveAll()}>Сыграть все ({eligible.length})</Button><Button leadingVisual={SyncIcon} onClick={()=>void load()} disabled={loading||bulk||busy!==null}>Обновить</Button></Box>
   {error&&<Flash variant="danger" sx={{mb:3}}>{error}</Flash>}{loading&&!rows.length&&<Spinner/>}{!loading&&!rows.length&&!error&&<Text>Нет аккаунтов с токенами</Text>}
   {rows.map(row=><Box key={row.id} sx={{border:'1px solid',borderColor:'border.default',borderRadius:2,mb:3}}>
    <Box sx={{display:'flex',gap:2,p:3,bg:'canvas.subtle',borderBottom:'1px solid',borderColor:'border.default'}}><Text sx={{fontWeight:'bold',flex:1}}>{row.name}</Text>{row.data&&<Label>День {row.data.day}</Label>}</Box>
    <Box sx={{p:3,display:'flex',flexDirection:'column',gap:2}}>{row.loading&&<Spinner size="small"/>}{row.error&&<Flash variant="danger">{row.error}</Flash>}{row.notice&&<Flash variant="success">{row.notice}</Flash>}
     {row.data&&games.map(({kind,name})=>{const game=row.data?.[kind],earned=row.rewards?.earned?.[kind];return <Box key={kind} sx={{display:'flex',alignItems:'center',gap:2,flexWrap:'wrap',p:2,bg:'canvas.subtle',border:'1px solid',borderColor:'border.muted',borderRadius:1}}>
      <Box sx={{flex:1,minWidth:190}}><Text sx={{fontWeight:'semibold'}}>{name}</Text><Box><Text sx={{color:'fg.muted',fontSize:0}}>{game?`Минимум: ${game.fewest} · за решение ${game.reward?.solved??'—'}, за идеал ${game.reward?.perfect??'—'} ❄`: 'Нет данных'}</Text></Box><Box><Text sx={{fontSize:0}}>Получено: {earned??(game?.solved?'неизвестно':'—')} ❄</Text></Box></Box>
-     <Button size="small" variant="primary" leadingVisual={GiftIcon} loading={busy===row.id} disabled={row.loading||busy!==null||!game||!!game.perfect} onClick={()=>void solve(row,kind)}>{game?.perfect?'Идеально':game?.solved?'Улучшить до идеала':'Решить идеально'}</Button>
+     <Button size="small" variant="primary" leadingVisual={GiftIcon} loading={busy===row.id} disabled={row.loading||bulk||busy!==null||!game||!!game.perfect} onClick={()=>void solve(row,kind)}>{game?.perfect?'Идеально':game?.solved?'Улучшить до идеала':'Решить идеально'}</Button>
     </Box>})}
    </Box>
   </Box>)}
