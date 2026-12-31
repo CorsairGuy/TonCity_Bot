@@ -1359,7 +1359,7 @@ export interface MapSection {
   coordinates: { x: number; y: number }[];
   adjacentSections: string[];
   unlockCost: { coins?: number; crystals?: number; keys?: number };
-  district?: 'main' | 'd1';
+  district?: 'main' | 'd1' | 'd2';
   minPopulation?: number;
   defaultUnlocked: boolean;
 }
@@ -1477,7 +1477,7 @@ export interface ForecastMods { reducedUpgradeTimes: number; constructionTimeMul
 export interface ForecastDiag { samples: number; median: number | null; spread: [number, number] | null }
 export interface BuildingDef {
   id: string;
-  district?: 'main' | 'd1' | null;
+  district?: 'main' | 'd1' | 'd2' | null;
   max_construction_seconds?: number | null;
   category: string;
   service_category: string | null;

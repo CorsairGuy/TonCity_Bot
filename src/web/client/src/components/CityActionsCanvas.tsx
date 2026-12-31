@@ -1,5 +1,8 @@
+import { energyRuns } from '../cityEnergy';
+import energyLand from '../data/district-d2-energy.json';
+import { districtCoordsFor } from '../cityDistricts';
 import { loadSky, paintSky, skyAvg, type SkyIsland } from './mapSky';
-import { D1_ISLAND_SPRITES, MAIN_ISLAND_SPRITES, d1IslandRects, mainIslandRects, islandClipRect } from '../cityIsland';
+import { D1_ISLAND_SPRITES, D2_ISLAND_SPRITES, MAIN_ISLAND_SPRITES, d1IslandRects, d2IslandRects, mainIslandRects, islandClipRect } from '../cityIsland';
 import { upgradeDuration } from '../cityStats';
 import type { CityDistrict } from '../cityDistricts';
 import { useEffect, useRef, useCallback, useMemo, useState } from 'react';
@@ -223,6 +226,7 @@ export function constructionSpriteId(id: string, type: 'city' | 'capital'): stri
     if (CAPITAL_TALL_CONSTRUCTION_IDS.has(id)) return 'construction2.png';
     return 'construction.png';
   }
+  if (/^(RES_(lantern_quarter|spectrum_towers|daybreak_ring)|COM_(neon_bazaar|photon_loom|mirage_exchange)|SER_grand_prism)\.png$/.test(id)) return /lantern_quarter|neon_bazaar/.test(id) ? 'd2/D2_construction.png' : 'd2/D2_construction_tall.png';
   if (/^(RES_(rootweave|bough_towers|worldtree)|COM_(bloom_market|amber_vault|eden_consortium)|SER_heartwood)\.png$/.test(id)) return /rootweave|bloom_market/.test(id) ? 'd1/D1_construction.png' : 'd1/D1_construction_tall.png';
   return CITY_TALL_CONSTRUCTION_IDS.has(id) ? 'construction2.png' : 'construction.png';
 }
@@ -373,6 +377,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
 
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const energyCanvasRef = useRef<HTMLCanvasElement>(null);
   const layersRef = useRef<HTMLDivElement>(null);
   const fpsRef = useRef<HTMLCanvasElement>(null);
   const focusWrapRef = useRef<HTMLDivElement>(null);
@@ -507,7 +512,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     hoverGx: null as number | null, hoverGy: null as number | null,
   });
   state.current.district = district;
-  state.current.groundSprite = district === 'd1' ? 'd1/D1_empty.png' : 'empty.png';
+  state.current.groundSprite = district === 'd2' ? 'd2/D2_empty.png' : district === 'd1' ? 'd1/D1_empty.png' : 'empty.png';
   state.current.mode = mode;
   state.current.validSet = validSet;
   state.current.lockedCells = lockedCells;
@@ -725,7 +730,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         return;
       }
       const origin = isoToScreen(gx - s.x0, gy - s.y0);
-      for (const box of (s.district === 'd1' ? d1IslandRects : mainIslandRects)(origin.x, origin.y, TW, TH)) {
+      for (const box of (s.district === 'd2' ? d2IslandRects : s.district === 'd1' ? d1IslandRects : mainIslandRects)(origin.x, origin.y, TW, TH)) {
         const w = box.x1 - box.x0, h = box.y1 - box.y0;
         P.want.push([box.id, w]);
         P.items.push({ ...box, c, z: 0, draw: (ctx, r) => {
@@ -900,7 +905,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     s.skyIslands = s.type !== 'city' ? [] : (s.cityAt && regions.length ? regions.filter(rg => !rg.hidden).map(rg => [rg.gx, rg.gy]) : [[0, 0]]).map(([gx, gy]) => {
       const o = isoToScreen(gx - s.x0, gy - s.y0), kind = s.district === 'd1' ? 'd1' as const : 'main' as const;
       const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, kind };
-      for (const r of (kind === 'd1' ? d1IslandRects : mainIslandRects)(o.x, o.y, TW, TH)) {
+      for (const r of (s.district === 'd2' ? d2IslandRects : kind === 'd1' ? d1IslandRects : mainIslandRects)(o.x, o.y, TW, TH)) {
         if (r.x0 < b.x0) b.x0 = r.x0; if (r.y0 < b.y0) b.y0 = r.y0; if (r.x1 > b.x1) b.x1 = r.x1; if (r.y1 > b.y1) b.y1 = r.y1;
       }
       return b;
@@ -1828,7 +1833,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
         s.listDirty = true; s.fullList = true; invalidateLayer();
       } else {
         fetch('/sprites/sprite-map.json').then(r => r.json()).then(sm => {
-          const map: typeof s.spriteMap = { ...D1_ISLAND_SPRITES, ...MAIN_ISLAND_SPRITES };
+          const map: typeof s.spriteMap = { ...D1_ISLAND_SPRITES, ...D2_ISLAND_SPRITES, ...MAIN_ISLAND_SPRITES };
           for (const [id, info] of Object.entries(sm as Record<string, { atlas: string; frame: any }>)) {
             map[id] = { pngUrl: '/sprites/' + info.atlas, frame: info.frame };
           }
@@ -2286,11 +2291,83 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
     return { pct: s.loadPct, text };
   }, [requestRedraw, loadTimeoutMs]);
 
+  // Анимация отделена от кэшированных кусков карты: кадры не пересобирают здания и карту.
+  useEffect(() => {
+    if (district !== 'd2') return;
+    const canvas=energyCanvasRef.current, wrap=wrapRef.current;
+    if (!canvas || !wrap) return;
+    const localPlots=new Set(districtCoordsFor('d2').map(p => `${p.x-2000},${p.y}`));
+    const regions=world?.regions ?? [{gx:2000,gy:0,span:22}];
+    const networks=regions.flatMap(region => {
+      const core=[...localPlots].filter(k => { const [x,y]=k.split(',').map(Number); return x>=3&&x<=9&&y>=3&&y<=9; });
+      if (core.length && core.every(k => {const [x,y]=k.split(',').map(Number);return lockedCells.has(`${region.gx+x}_${region.gy+y}`)})) return [];
+      const splitters=buildings.filter(b => b.id==='SER_grand_prism.png' && b.x>=region.gx && b.x<region.gx+13 && b.y>=region.gy && b.y<region.gy+13).map(b=>({x:b.x-region.gx,y:b.y-region.gy}));
+      const runs=energyRuns(splitters,localPlots);
+      const reached=[...localPlots].flatMap(key=>{
+        const [x,y]=key.split(',').map(Number);let axes=0, distance=Infinity;
+        for(const run of runs){
+          const along=run.dx ? (x-run.x)*run.dx : (y-run.y)*run.dy;
+          if((run.dx ? y===run.y : x===run.x) && along>0 && along<=run.length){axes|=run.dx?1:2;distance=Math.min(distance,run.distance+along-.5)}
+        }
+        return axes?[{x,y,axes,distance}]:[];
+      });
+      return [{region,runs,reached}];
+    });
+    const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let raf=0,last=0;
+    const draw=(now:number) => {
+      if(now-last<(reduced?150:32)){raf=requestAnimationFrame(draw);return} last=now;
+      const w=wrap.clientWidth,h=wrap.clientHeight,dpr=Math.min(window.devicePixelRatio || 1,2);
+      if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=`${w}px`;canvas.style.height=`${h}px`}
+      const ctx=canvas.getContext('2d'); if(!ctx)return;
+      ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
+      const s=state.current;ctx.setTransform(s.scale*dpr,0,0,s.scale*dpr,s.ox*dpr,s.oy*dpr);
+      const travel=reduced?0:((now/1000)%12)*2+0.6*Math.sin(4*Math.PI*((now/1000)%12)/12);
+      const point=(x:number,y:number)=>{const p=isoToScreen(x-s.x0,y-s.y0);return {x:p.x+TW/2,y:p.y+TH/2}};
+      for(const {region,runs,reached} of networks){
+        const center=point(region.gx+6,region.gy+6), screenX=s.ox+center.x*s.scale, screenY=s.oy+center.y*s.scale;
+        const radius=7*TW*s.scale;
+        if(screenX+radius<0 || screenX-radius>w || screenY+radius<0 || screenY-radius>h) continue;
+        for(const run of runs){
+        const source=run.x===6&&run.y===6, start=source ? .44 : .27;
+        for(let t=start;t<run.length;t+=.1){
+          const end=Math.min(run.length,t+.1),mid=(t+end)/2,x=run.x+run.dx*mid,y=run.y+run.dy*mid;
+          if(localPlots.has(`${Math.round(x)},${Math.round(y)}`))continue;
+          const intervals=run.dx?energyLand.rows[run.y]:energyLand.columns[run.x],value=run.dx?x:y;
+          if(!intervals?.some(([a,b])=>value>=a&&value<=b))continue;
+          const a=point(region.gx+run.x+run.dx*t,region.gy+run.y+run.dy*t), b=point(region.gx+run.x+run.dx*end,region.gy+run.y+run.dy*end);
+          const behind=(travel-(run.distance+mid)+48)%24, glow=Math.exp(-behind/1.428);
+          ctx.lineCap='round';ctx.lineWidth=TW*.045;ctx.strokeStyle=`rgba(92,214,255,${.2+.65*glow})`;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+          if(glow>.1){ctx.lineWidth=TW*.014;ctx.strokeStyle=`rgba(223,251,255,${Math.min(.9,glow)})`;ctx.stroke()}
+        }
+      }
+      for(const tile of reached){
+        const p=isoToScreen(region.gx+tile.x-s.x0,region.gy+tile.y-s.y0);
+        const behind=(travel-tile.distance+48)%24, glow=Math.exp(-behind/2.142), both=tile.axes===3;
+        ctx.lineWidth=TW*.025;ctx.lineJoin='round';ctx.strokeStyle=both?`rgba(255,215,100,${.22+.65*glow})`:`rgba(130,234,255,${.22+.65*glow})`;
+        ctx.beginPath();ctx.moveTo(p.x+TW/2,p.y);ctx.lineTo(p.x+TW,p.y+TH/2);ctx.lineTo(p.x+TW/2,p.y+TH);ctx.lineTo(p.x,p.y+TH/2);ctx.closePath();ctx.stroke();
+        // Подпись относится к жилым и коммерческим зданиям на открытой клетке;
+        // на общем отдалённом плане она скрыта, чтобы текст не сливался.
+        if (TW*s.scale>=24 && !lockedCells.has(`${region.gx+tile.x}_${region.gy+tile.y}`)) {
+          const label=both?'+50%':'+25%', x=p.x+TW/2, y=p.y+TH*.84;
+          ctx.font=`bold ${TW*.15}px system-ui, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+          const width=ctx.measureText(label).width+TW*.11, height=TW*.19;
+          ctx.fillStyle='rgba(9,24,44,.86)';ctx.beginPath();ctx.roundRect(x-width/2,y-height/2,width,height,height*.25);ctx.fill();
+          ctx.fillStyle=both?'#ffd36b':'#9deeff';ctx.fillText(label,x,y);
+        }
+      }}
+      raf=requestAnimationFrame(draw);
+    };
+    raf=requestAnimationFrame(draw);
+    return ()=>cancelAnimationFrame(raf);
+  }, [district, world, buildings, lockedCells]);
+
   const cursor = mode !== 'view' ? 'crosshair' : 'grab';
 
   return (
     <div ref={wrapRef} style={{ flex: 1, position: 'relative', overflow: 'hidden', cursor, background: state.current.sky, border: '1px solid var(--border)', touchAction: 'none' }}>
       <div ref={layersRef} style={{ position: 'absolute', inset: 0, overflow: 'hidden' }} />
+      <canvas ref={energyCanvasRef} style={{ display: district === 'd2' ? 'block' : 'none', position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }} />
       <canvas ref={canvasRef} style={{ display: 'block', position: 'absolute', left: 0, top: 0 }} />
       <div ref={focusWrapRef} style={{ position: 'absolute', inset: 0, pointerEvents: 'none', opacity: 0, transition: 'opacity 180ms ease' }}
         onTransitionEnd={() => { if (focusWrapRef.current?.style.opacity === '0') state.current.focusShown = null; }}>

@@ -1,5 +1,6 @@
 import island from './data/d1-island.json';
 import mainIsland from './data/main-island-winter.json';
+import d2Island from './data/d2-island.json';
 import type { SpriteInfo } from './components/mapSprites';
 
 type SourceRect = { x: number; y: number; w: number; h: number };
@@ -45,4 +46,15 @@ export function mainIslandRects(originX: number, originY: number, tileW: number,
     ...placeRect(t.sourceRect, x, y, MAIN_SCALE * sx, MAIN_SCALE * sy),
     core: placeRect(t.coreSourceRect, x, y, MAIN_SCALE * sx, MAIN_SCALE * sy),
   }));
+}
+
+// Координаты острова и клетки (0,0) из описания «Сияющего простора».
+export const D2_ISLAND_SPRITES: Record<string, SpriteInfo> = Object.fromEntries(d2Island.tiles.map(t => [
+  `d2-island/${t.index}/${t.image}`, { pngUrl: `/sprites/d2-island/${t.image}`, frame: t.frame },
+]));
+export function d2IslandRects(originX: number, originY: number, tileW: number, tileH: number) {
+  const sx = tileW / 753, sy = tileH / 434;
+  const x = originX - (4332.7 - 376.5) * sx, y = originY - (-936.1 - 217) * sy;
+  return d2Island.tiles.map(t => ({id: `d2-island/${t.index}/${t.image}`,
+    ...placeRect(t.sourceRect, x, y, sx, sy), core: placeRect(t.coreSourceRect, x, y, sx, sy)}));
 }

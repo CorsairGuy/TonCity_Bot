@@ -1,0 +1,32 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const esbuild = require('../../src/web/client/node_modules/esbuild');
+const vm = require('node:vm');
+const server = require('../../src/web/cityStats');
+const code = esbuild.buildSync({entryPoints:['src/web/client/src/cityStats.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
+const box={exports:{}};vm.runInNewContext(code,{module:box,exports:box.exports});const client=box.exports;
+const catalog=JSON.parse(fs.readFileSync('config/buildings.txt','utf8')), map=new Map(catalog.map(b=>[b.id,b]));
+const house=(x,y)=>({id:'RES_lantern_quarter.png',level:1,x,y});
+const prism={id:'SER_grand_prism.png',level:1,x:2006,y:4};
+const commercial={id:'COM_neon_bazaar.png',level:1,x:2006,y:3};
+for(const impl of [server,client]){
+ assert.equal(impl.computeCityStats([house(2006,3)],map).population,6250000);
+ assert.equal(impl.computeCityStats([house(2003,4)],map).population,6250000);
+ const result=impl.computeCityStats([house(2003,4),prism],map);
+ assert.equal(result.population,7500000);
+ for(const c of ['hospital','police-station','fire-station','park'])assert.equal(result.coverageByCat[c],20000000);
+ assert.equal(impl.computeCityStats([house(2003,4),prism,commercial],map).population,7500000);
+ assert.equal(Math.round(impl.upgradeStep(map.get('SER_grand_prism.png'),1)),Math.round(2500000000000*Math.exp(.4)));
+}
+const sample=[house(2003,4),prism,commercial,{id:'RES_minimalist_cabin.png',x:3,y:3,level:3}];
+assert.deepEqual(JSON.parse(JSON.stringify(client.computeCityStats(sample,map))),server.computeCityStats(sample,map));
+console.log('PASS: энергия на одном направлении и пересечении, призма для всех служб, формулы и сумма районов');
+const energyCode=esbuild.buildSync({entryPoints:['src/web/client/src/cityEnergy.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
+const energyBox={exports:{}};vm.runInNewContext(energyCode,{module:energyBox,exports:energyBox.exports});
+const plots=new Set(JSON.parse(fs.readFileSync('src/web/client/src/data/district-d2-coords.json')).map(p=>`${p.x-2000},${p.y}`));
+const without=energyBox.exports.energyRuns([],plots),withPrism=energyBox.exports.energyRuns([{x:6,y:4}],plots);
+assert(without.some(r=>r.x===6&&r.y===6&&r.dx===-1&&r.length===3));
+assert(withPrism.some(r=>r.x===6&&r.y===4&&r.dx===-1));
+assert(withPrism.length>without.length);
+console.log('PASS: геометрия потоков реагирует на призму и кристаллы');

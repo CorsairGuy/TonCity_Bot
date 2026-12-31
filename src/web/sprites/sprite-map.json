@@ -1807,5 +1807,248 @@
       "w": 753,
       "h": 434
     }
+  },
+  "d2/RES_daybreak_ring.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 883
+    }
+  },
+  "RES_daybreak_ring.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 883
+    }
+  },
+  "d2/RES_spectrum_towers.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 0,
+      "w": 753,
+      "h": 861
+    }
+  },
+  "RES_spectrum_towers.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 0,
+      "w": 753,
+      "h": 861
+    }
+  },
+  "d2/COM_mirage_exchange.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 1506,
+      "y": 0,
+      "w": 753,
+      "h": 850
+    }
+  },
+  "COM_mirage_exchange.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 1506,
+      "y": 0,
+      "w": 753,
+      "h": 850
+    }
+  },
+  "d2/SER_grand_prism.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 1506,
+      "y": 850,
+      "w": 753,
+      "h": 733
+    }
+  },
+  "SER_grand_prism.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 1506,
+      "y": 850,
+      "w": 753,
+      "h": 733
+    }
+  },
+  "d2/COM_photon_loom.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 861,
+      "w": 753,
+      "h": 577
+    }
+  },
+  "COM_photon_loom.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 861,
+      "w": 753,
+      "h": 577
+    }
+  },
+  "d2/RES_lantern_quarter.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 883,
+      "w": 753,
+      "h": 570
+    }
+  },
+  "RES_lantern_quarter.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 883,
+      "w": 753,
+      "h": 570
+    }
+  },
+  "d2/D2_construction_tall.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 1438,
+      "w": 753,
+      "h": 569
+    }
+  },
+  "d2/D2_beacon.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 1453,
+      "w": 753,
+      "h": 553
+    }
+  },
+  "d2/D2_crystal.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 1506,
+      "y": 1583,
+      "w": 753,
+      "h": 527
+    }
+  },
+  "d2/D2_construction.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 0,
+      "y": 2006,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/D2_empty.png": {
+    "atlas": "tiles/d2/tiles_0_84e40d82aa7c56c2e0a54b3fe4d2f3a5.png",
+    "frame": {
+      "x": 753,
+      "y": 2007,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/COM_neon_bazaar.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 513
+    }
+  },
+  "COM_neon_bazaar.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 513
+    }
+  },
+  "d2/D2_locked_crystal_1.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 753,
+      "y": 0,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/D2_locked_crystal_2.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 1506,
+      "y": 0,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/D2_locked_crystal_3.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 753,
+      "y": 435,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/D2_locked_key.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 1506,
+      "y": 435,
+      "w": 753,
+      "h": 435
+    }
+  },
+  "d2/D2_gate_x_closed.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 0,
+      "y": 513,
+      "w": 753,
+      "h": 397
+    }
+  },
+  "d2/D2_gate_x_open.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 753,
+      "y": 870,
+      "w": 753,
+      "h": 397
+    }
+  },
+  "d2/D2_gate_y_closed.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 1506,
+      "y": 870,
+      "w": 753,
+      "h": 397
+    }
+  },
+  "d2/D2_gate_y_open.png": {
+    "atlas": "tiles/d2/tiles_1_89bb46589e34995b54b8ea92bf9e971f.png",
+    "frame": {
+      "x": 0,
+      "y": 910,
+      "w": 753,
+      "h": 397
+    }
   }
 }

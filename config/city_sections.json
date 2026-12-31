@@ -1030,5 +1030,207 @@
       "closedAsset": "D1_gate_y_closed.png",
       "openAsset": "D1_gate_y_open.png"
     }
+  },
+  {
+    "id": "d2_core",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2008,
+        "y": 3
+      },
+      {
+        "x": 2008,
+        "y": 4
+      },
+      {
+        "x": 2009,
+        "y": 4
+      },
+      {
+        "x": 2003,
+        "y": 4
+      },
+      {
+        "x": 2004,
+        "y": 4
+      },
+      {
+        "x": 2004,
+        "y": 3
+      },
+      {
+        "x": 2008,
+        "y": 8
+      },
+      {
+        "x": 2008,
+        "y": 9
+      },
+      {
+        "x": 2009,
+        "y": 8
+      },
+      {
+        "x": 2004,
+        "y": 8
+      },
+      {
+        "x": 2003,
+        "y": 8
+      },
+      {
+        "x": 2004,
+        "y": 9
+      }
+    ],
+    "adjacentSections": [],
+    "unlockCost": {
+      "coins": 100000000000000
+    },
+    "minPopulation": 250000000,
+    "defaultUnlocked": false
+  },
+  {
+    "id": "d2_shard_x",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2010,
+        "y": 1
+      },
+      {
+        "x": 2011,
+        "y": 1
+      },
+      {
+        "x": 2011,
+        "y": 2
+      }
+    ],
+    "adjacentSections": [
+      "d2_core"
+    ],
+    "unlockCost": {
+      "crystals": 25000
+    },
+    "minPopulation": 300000000,
+    "defaultUnlocked": false
+  },
+  {
+    "id": "d2_shard_y",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2001,
+        "y": 10
+      },
+      {
+        "x": 2001,
+        "y": 11
+      },
+      {
+        "x": 2002,
+        "y": 11
+      }
+    ],
+    "adjacentSections": [
+      "d2_core"
+    ],
+    "unlockCost": {
+      "crystals": 50000
+    },
+    "minPopulation": 400000000,
+    "defaultUnlocked": false
+  },
+  {
+    "id": "d2_wing_a",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2006,
+        "y": 0
+      },
+      {
+        "x": 2007,
+        "y": 0
+      },
+      {
+        "x": 2006,
+        "y": 1
+      },
+      {
+        "x": 2007,
+        "y": 1
+      }
+    ],
+    "adjacentSections": [
+      "d2_core"
+    ],
+    "unlockCost": {
+      "keys": 40
+    },
+    "minPopulation": 300000000,
+    "defaultUnlocked": false
+  },
+  {
+    "id": "d2_wing_b",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2001,
+        "y": 5
+      },
+      {
+        "x": 2002,
+        "y": 5
+      },
+      {
+        "x": 2001,
+        "y": 6
+      },
+      {
+        "x": 2002,
+        "y": 6
+      }
+    ],
+    "adjacentSections": [
+      "d2_core"
+    ],
+    "unlockCost": {
+      "keys": 50
+    },
+    "minPopulation": 350000000,
+    "defaultUnlocked": false
+  },
+  {
+    "id": "d2_wing_c",
+    "district": "d2",
+    "coordinates": [
+      {
+        "x": 2010,
+        "y": 6
+      },
+      {
+        "x": 2011,
+        "y": 6
+      },
+      {
+        "x": 2010,
+        "y": 7
+      },
+      {
+        "x": 2011,
+        "y": 7
+      }
+    ],
+    "adjacentSections": [
+      "d2_core"
+    ],
+    "unlockCost": {
+      "keys": 60
+    },
+    "minPopulation": 400000000,
+    "defaultUnlocked": false
   }
 ]

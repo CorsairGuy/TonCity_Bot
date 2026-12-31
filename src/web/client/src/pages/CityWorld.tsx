@@ -1,4 +1,4 @@
-import { mainIslandRects } from '../cityIsland';
+import { mainIslandRects, d1IslandRects, d2IslandRects } from '../cityIsland';
 import { CITY_DISTRICTS, buildingDistrict, districtCoordsFor, districtRoadsFor, districtOf, districtOffset, projectDistrict, type CityDistrict } from '../cityDistricts';
 import { memo, useState, useEffect, useMemo, useCallback, useRef, startTransition, type DragEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -114,7 +114,7 @@ const FAR_HINT: Partial<Record<PanelMode, string>> = {
 export function CityWorld() {
   const narrow = useNarrow();
   const [params, setParams] = useSearchParams();
-  const [district, setDistrict] = useState<CityDistrict>(() => params.get('district') === 'd1' ? 'd1' : 'main');
+  const [district, setDistrict] = useState<CityDistrict>(() => params.get('district') === 'd2' ? 'd2' : params.get('district') === 'd1' ? 'd1' : 'main');
   const COORDS = useMemo(() => districtCoordsFor(district).map(p => ({ ...p, x: p.x - districtOffset(district) })), [district]);
   const ROAD_MAP = useMemo(() => districtRoadsFor(district), [district]);
   const navigate = useNavigate();
@@ -235,7 +235,7 @@ export function CityWorld() {
       const o = offOf.get(c.account)!;
       for (const p of COORDS) coordsList.push({ x: p.x + o.ox, y: p.y + o.oy });
       for (const [k, v] of Object.entries(ROAD_MAP)) { const i = k.indexOf('_'); roadMap[`${+k.slice(0, i) + o.ox}_${+k.slice(i + 1) + o.oy}`] = v; }
-      if (c.unlockedSections || district === 'd1') { const u = new Set(c.unlockedSections ?? []); for (const sec of sections) if ((sec.district ?? 'main') === district && !u.has(sec.id)) for (const p of sec.coordinates) lockedCells.set(`${p.x - districtOffset(district) + o.ox}_${p.y + o.oy}`, `${c.account}|${sec.id}`); }
+      if (c.unlockedSections || district !== 'main') { const u = new Set(c.unlockedSections ?? []); for (const sec of sections) if ((sec.district ?? 'main') === district && !u.has(sec.id)) for (const p of sec.coordinates) lockedCells.set(`${p.x - districtOffset(district) + o.ox}_${p.y + o.oy}`, `${c.account}|${sec.id}`); }
     }
     const regions = cities.map(c => { const o = offOf.get(c.account)!; return { gx: o.ox, gy: o.oy, span: SPAN }; });
     return { coordsList, roadMap, lockedCells, cityAt: cityAtCell, regions };
@@ -329,9 +329,9 @@ export function CityWorld() {
   const boxSize = () => ({ W: mapBoxRef.current?.clientWidth || 1000, H: mapBoxRef.current?.clientHeight || 700 });
   const fitTile = () => {
     const { W, H } = boxSize(), rowsN = Math.max(1, Math.ceil(cities.length / cols));
-    if (district === 'main' && cities.length) {
+    if (cities.length) {
       // В обзор целиком входят и земля, и скалы, а не только ромб игровой сетки.
-      const boxes = mainIslandRects(0, 0, 1, TH_K);
+      const boxes = (district === 'd2' ? d2IslandRects : district === 'd1' ? d1IslandRects : mainIslandRects)(0, 0, 1, TH_K);
       const local = { x0: Math.min(-(SPAN - 1) / 2, ...boxes.map(b => b.x0)), x1: Math.max((SPAN + 1) / 2, ...boxes.map(b => b.x1)),
         y0: -2, y1: Math.max(SPAN * TH_K, ...boxes.map(b => b.y1)) };
       const all = [...offOf.values()].map(o => ({ x: (o.ox - o.oy) / 2, y: (o.ox + o.oy) * TH_K / 2 }));
@@ -344,7 +344,7 @@ export function CityWorld() {
     return { tile: Math.max(2, Math.min(W / half, H / (half * TH_K + 3)) * 0.92), cx: wc / 2 - 0.5, cy: wr / 2 - 0.5 };
   };
   const enterTile = () => boxSize().W * ENTER_SHARE / SPAN;
-  const cityCenter = (account: string) => { const o = offOf.get(account); return o ? { cx: o.ox + SPAN / 2 - 0.5, cy: o.oy + SPAN / 2 - 0.5 } : null; };
+  const cityCenter = (account: string) => { const o = offOf.get(account), center = district === 'd2' ? 6 : district === 'd1' ? 5.5 : SPAN / 2 - 0.5; return o ? { cx: o.ox + center, cy: o.oy + center } : null; };
   const lookAll = (animate: boolean) => { const f = fitTile(); setCamera({ gx: f.cx, gy: f.cy, tile: f.tile, key: ++camKey.current, animate }); };
   const flyTo = (account: string) => {
     overviewFlight.current = false;
@@ -377,6 +377,17 @@ export function CityWorld() {
     if (c) setCamera({ gx: c.cx, gy: c.cy, tile: boxSize().W * 0.8 / SPAN, key: ++camKey.current });
     else lookAll(false);
   }, [cities.length > 0]);
+
+  // При смене района камера остаётся на выбранном аккаунте, но центрируется по геометрии нового острова.
+  const previousDistrict = useRef(district);
+  useEffect(() => {
+    if (previousDistrict.current === district) return;
+    previousDistrict.current = district;
+    if (!placed.current) return;
+    const center = curRef.current ? cityCenter(curRef.current) : null;
+    if (center) setCamera({ gx: center.cx, gy: center.cy, tile: viewRef.current?.tile ?? boxSize().W * 0.8 / SPAN, key: ++camKey.current });
+    else lookAll(false);
+  }, [district]);
 
   // крупный план: текущим становится город у центра экрана (когда центр переезжает в другой город);
   // отдалились — город уходит: выбранный приближением при любом движении камеры, выбранный кликом —
@@ -433,7 +444,7 @@ export function CityWorld() {
   useEffect(() => {
     if (!placed.current) return;
     const c = params.get('account');
-    if ((cur ?? null) !== c || (params.get('district') ?? 'main') !== district) setParams({ ...(cur ? { account: cur } : {}), ...(district === 'd1' ? { district } : {}) }, { replace: true });
+    if ((cur ?? null) !== c || (params.get('district') ?? 'main') !== district) setParams({ ...(cur ? { account: cur } : {}), ...(district !== 'main' ? { district } : {}) }, { replace: true });
   }, [cur, district]);
 
   // ── сводка всех городов: лог и прогноз одной лентой ─────────────────────────────────────────
@@ -579,7 +590,7 @@ export function CityWorld() {
     const m = new Map<string, CityCellSets>();
     for (const c of cities) {
       const locked = new Set<string>();
-      if (c.unlockedSections || district === 'd1') { const u = new Set(c.unlockedSections ?? []); for (const sec of sections) if (!u.has(sec.id)) for (const p of sec.coordinates) locked.add(`${p.x}_${p.y}`); }
+      if (c.unlockedSections || district !== 'main') { const u = new Set(c.unlockedSections ?? []); for (const sec of sections) if (!u.has(sec.id)) for (const p of sec.coordinates) locked.add(`${p.x}_${p.y}`); }
       m.set(c.account, cityCellSets(c.buildings, catMap, coordKeys, locked, new Set((c.buildPlan ?? []).map(p => `${p.x}_${p.y}`))));
     }
     return m;
@@ -803,7 +814,7 @@ export function CityWorld() {
       if (a) { clickedCity.current = a; flyRef.current(a); }
     }
   }, [offOf, cityAtCell, choose, nearestCity, cities, district]);
-  const minScale = useMemo(() => (cities.length ? fitTile().tile * 0.7 / 90 : 0.05), [cities.length, cols]);
+  const minScale = useMemo(() => (cities.length ? fitTile().tile * 0.7 / 90 : 0.05), [cities.length, cols, district]);
 
   // слоты для города: его шапка, сайдбар и плашка кисти встают сюда порталами
   const [headEl, setHeadEl] = useState<HTMLDivElement | null>(null);
@@ -1289,6 +1300,9 @@ export function CityWorld() {
           <Box sx={{ position: 'absolute', left: 2, right: 2, top: 3, display: 'flex', justifyContent: 'center', pointerEvents: 'none', '& > *': { pointerEvents: 'auto' } }}>
             <MapIslandSwitch items={CITY_DISTRICTS} value={district} onChange={d => { setDistrict(d); setBuildFamily(''); }} />
           </Box>
+          {district === 'd2' && <Box sx={{ position: 'absolute', left: 2, top: 3, maxWidth: 240, p: 2, borderRadius: 2, bg: 'canvas.overlay', color: 'fg.muted', fontSize: 0, pointerEvents: 'none' }}>
+            Энергия на клетках: +25% к населению жилых зданий или доходу коммерческих; +50% на пересечении потоков. Подписи видны при приближении.
+          </Box>}
           <Box sx={{
             position: 'absolute', left: 2, right: 2, bottom: 3, display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto minmax(0,1fr)', alignItems: 'center', columnGap: 2,
             pointerEvents: 'none', '& > *': { pointerEvents: 'auto' },

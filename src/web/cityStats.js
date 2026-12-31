@@ -46,6 +46,13 @@ const SERVICE_CATS = ['hospital', 'police-station', 'fire-station', 'park'];
 // (grand_arcanum_2_star) — в бандле их 13, у каждого СВОЙ набор изменённых показателей (не все три
 // сразу) и часто СВОЯ цена улучшения, отличная и от общей, и от чужих исключений.
 const BUILDING_OVERRIDES = {
+  'RES_lantern_quarter.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'RES_spectrum_towers.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'RES_daybreak_ring.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_neon_bazaar.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_photon_loom.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_mirage_exchange.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'SER_grand_prism.png': { coverage: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_rootweave.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_bough_towers.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_worldtree.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
@@ -257,9 +264,38 @@ const NEUTRAL_MODS = {
 };
 
 // buildings: [{id, level, ...}]
+// Потоки маяка идут по сетке; кристаллы и призмы поворачивают их в обе стороны.
+function districtEnergy(buildings) {
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  const split = new Set(['2003,6','2007,3','2010,5']);
+  for (const b of buildings) if (b.id === 'SER_grand_prism.png') split.add(`${b.x},${b.y}`);
+  const reached = new Map();
+  const seen = new Set();
+  const queue = dirs.map((_, direction) => ({x:2006,y:6,direction}));
+  for (let i=0; i<queue.length; i++) {
+    const {x,y,direction}=queue[i], key=`${x},${y},${direction}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const [dx,dy]=dirs[direction];
+    for (let step=1; ; step++) {
+      const nx=x+dx*step, ny=y+dy*step;
+      if (nx<2000 || nx>=2013 || ny<0 || ny>=13 || (nx===2006 && ny===6)) break;
+      const cell=`${nx},${ny}`;
+      reached.set(cell, (reached.get(cell) || 0) | (direction<2 ? 1 : 2));
+      if (split.has(cell)) {
+        for (let d=0; d<dirs.length; d++) if (d !== (direction ^ 1)) queue.push({x:nx,y:ny,direction:d});
+        break;
+      }
+    }
+  }
+  return reached;
+}
+
 function computeCityStats(buildings, map = buildingsMap(), mods = NEUTRAL_MODS) {
   const m = { ...NEUTRAL_MODS, ...mods };
   const list = Array.isArray(buildings) ? buildings : [];
+  const energy = districtEnergy(list);
+  const energyMultiplier = (b) => { const axes = energy.get(`${b.x},${b.y}`) || 0; return 1 + 0.25 * ((axes & 1 ? 1 : 0) + (axes & 2 ? 1 : 0)); };
 
   // здание "в стройке" (сверено с бандлом игры: getter isUnderConstruction = constructionEnd!==null
   // && now<constructionEnd) даёт actualProfit=0 и actualPopulation=0, ПОКА строится — не старый
@@ -275,7 +311,7 @@ function computeCityStats(buildings, map = buildingsMap(), mods = NEUTRAL_MODS) 
   for (const b of list) {
     const info = map.get(b.id); if (!info) continue;
     const lvl = Number(b.level || 1); if (lvl < 1 || isUnderConstruction(b)) continue;
-    rawPopulation += popAtLevel(info, lvl);
+    rawPopulation += popAtLevel(info, lvl) * (info.district === 'd2' ? energyMultiplier(b) : 1);
   }
   const population = rawPopulation * m.populationMult;
 
@@ -288,10 +324,13 @@ function computeCityStats(buildings, map = buildingsMap(), mods = NEUTRAL_MODS) 
     const info = map.get(b.id); if (!info) continue;
     const lvl = Number(b.level || 1); if (lvl < 1 || isUnderConstruction(b)) continue;
     let p = profitAtLevel(info, lvl, population, m.urbanVitalityMult);
+    if (info.district === 'd2' && info.category === 'commercial') p *= energyMultiplier(b);
     p *= m.categoryIncomeMult(info.category) * m.buildingTypeIncomeMult(info.id);
     profit += p;
-    if (info.category === 'service' && info.service_category in coverageByCatRaw) {
-      coverageByCatRaw[info.service_category] += coverageAtLevel(info, lvl);
+    if (info.category === 'service') {
+      for (const cat of info.service_category === 'all' ? SERVICE_CATS : [info.service_category]) {
+        if (cat in coverageByCatRaw) coverageByCatRaw[cat] += coverageAtLevel(info, lvl);
+      }
     }
   }
   // ОТОБРАЖАЕМОЕ покрытие — СЫРАЯ сумма, БЕЗ serviceCoverageMult (сверено verbatim с бандлом: Map

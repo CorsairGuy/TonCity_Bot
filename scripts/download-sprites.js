@@ -1,7 +1,7 @@
 'use strict';
 // Обновляет атласы по содержимому: одинаковое имя PNG не означает прежние пиксели.
 const https=require('https'),fs=require('fs'),path=require('path'),crypto=require('crypto');
-const BASES={tiles:'https://game.toncity.io/assets/tiles/',d1:'https://game.toncity.io/assets/tiles/d1/',capital:'https://game.toncity.io/assets/capital/'};
+const BASES={tiles:'https://game.toncity.io/assets/tiles/',d1:'https://game.toncity.io/assets/tiles/d1/',d2:'https://game.toncity.io/assets/tiles/3cb0d21259c743b3bfe4/',capital:'https://game.toncity.io/assets/capital/'};
 const OUT=path.join(__dirname,'..','src','web','sprites');
 function get(url){return new Promise((resolve,reject)=>{
   const req=https.get(url,{headers:{'user-agent':'Mozilla/5.0'}},res=>{
@@ -35,8 +35,9 @@ async function main(){
     const manifest=JSON.parse(await get(base+'manifest.json'));
     const files=Array.isArray(manifest)?manifest:Object.values(manifest);
     for(const fn of files){
+      if(key==='d2' && fn.startsWith('edges_'))continue; // Энергетические линии доступны только в KTX2 и не являются атласами зданий.
       const data=JSON.parse(await get(base+fn));
-      const folder=key==='d1'?'tiles/d1':key,{image,entries}=atlasEntries(data,folder,key==='d1'?'d1/':'');
+      const folder=key==='d1'||key==='d2'?`tiles/${key}`:key,{image,entries}=atlasEntries(data,folder,key==='d1'||key==='d2'?`${key}/`:'');
       Object.assign(spriteMap,entries);downloads.push({url:base+image,dest:path.join(OUT,folder,image)});
     }
   }

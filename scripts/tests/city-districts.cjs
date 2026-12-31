@@ -3,13 +3,13 @@ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),asse
 const root=path.resolve(__dirname,'../..'),esbuild=require(root+'/src/web/client/node_modules/esbuild'),ts=require(root+'/src/web/client/node_modules/typescript');
 const built=esbuild.buildSync({entryPoints:[root+'/src/web/client/src/cityDistricts.ts'],bundle:true,platform:'node',format:'cjs',write:false}).outputFiles[0].text;
 const moduleBox={exports:{}};vm.runInNewContext(built,{module:moduleBox,exports:moduleBox.exports});const d=moduleBox.exports;
-const all=[{id:'RES_house.png',x:3,y:4},{id:'RES_rootweave.png',x:1004,y:5}];
-assert.equal(d.districtCoordsFor('main').length,141);assert.equal(d.districtCoordsFor('d1').length,30);
-for(const district of ['main','d1'])for(const off of [0,25,50]){
- const list=d.projectDistrict(all,district,off,25);assert.equal(list.length,1);assert(list[0].x>=off&&list[0].x<off+22);assert.equal(list[0].x-off+d.districtOffset(district),district==='d1'?1004:3);
+const all=[{id:'RES_house.png',x:3,y:4},{id:'RES_rootweave.png',x:1004,y:5},{id:'RES_lantern_quarter.png',x:2004,y:3}];
+assert.equal(d.districtCoordsFor('main').length,141);assert.equal(d.districtCoordsFor('d1').length,30);assert.equal(d.districtCoordsFor('d2').length,30);
+for(const district of ['main','d1','d2'])for(const off of [0,25,50]){
+ const list=d.projectDistrict(all,district,off,25);assert.equal(list.length,1);assert(list[0].x>=off&&list[0].x<off+22);assert.equal(list[0].x-off+d.districtOffset(district),district==='d2'?2004:district==='d1'?1004:3);
 }
-assert.equal(all[1].x,1004);assert.equal(all.length,2);assert.equal(d.buildingDistrict({id:'RES_rootweave.png'}),'d1');assert.equal(d.buildingDistrict({id:'RES_house.png'}),'main');
-const sections=JSON.parse(fs.readFileSync(root+'/config/city_sections.json'));assert.equal(sections.length,23);assert.deepEqual(sections.filter(s=>s.unlockCost.keys).map(s=>s.unlockCost.keys),[10,20,30]);
+assert.equal(all[1].x,1004);assert.equal(all.length,3);assert.equal(d.buildingDistrict({id:'RES_lantern_quarter.png'}),'d2');assert.equal(d.buildingDistrict({id:'RES_rootweave.png'}),'d1');assert.equal(d.buildingDistrict({id:'RES_house.png'}),'main');
+const sections=JSON.parse(fs.readFileSync(root+'/config/city_sections.json'));assert.equal(sections.length,29);assert.deepEqual(sections.filter(s=>s.unlockCost.keys).map(s=>s.unlockCost.keys),[10,20,30,40,50,60]);
 const client=fs.readFileSync(root+'/src/web/client/src/pages/CityMapCity.tsx','utf8'),ast=ts.createSourceFile('client.tsx',client,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let cb;
 function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='onUnlockCell')cb=n.initializer.arguments[0];n.forEachChild(visit);}visit(ast);assert(cb);
 const source=ts.transpileModule('('+cb.getText(ast)+')',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText;

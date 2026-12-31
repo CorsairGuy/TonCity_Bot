@@ -41,6 +41,13 @@ const familyId = (id: string) => id.replace(/_\d+_star\.png$/i, '.png');
 // все три сразу) и часто своя цена улучшения, отличная и от общей, и от чужих исключений.
 interface BuildingOverride { population?: (b: number, n: number) => number; profit?: (b: number, n: number) => number; coverage?: (b: number, n: number) => number; upgradePrice?: (b: number, n: number) => number }
 const BUILDING_OVERRIDES: Record<string, BuildingOverride> = {
+  'RES_lantern_quarter.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'RES_spectrum_towers.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'RES_daybreak_ring.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_neon_bazaar.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_photon_loom.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'COM_mirage_exchange.png': { profit: (b, n) => b * Math.pow(n, 1.1), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
+  'SER_grand_prism.png': { coverage: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_rootweave.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_bough_towers.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
   'RES_worldtree.png': { population: (b, n) => b * Math.pow(n, 0.67), upgradePrice: (b, n) => b * Math.exp(0.4 * n) },
@@ -167,9 +174,38 @@ const NEUTRAL_MODS: Required<CityStatsMods> = {
   buildCostMult: 1, upgradeCostMult: 1,
 };
 
+// Потоки маяка идут по сетке; кристаллы и призмы поворачивают их в обе стороны.
+function districtEnergy(buildings: MapBuilding[]) : Map<string, number> {
+  const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+  const split = new Set(['2003,6','2007,3','2010,5']);
+  for (const b of buildings) if (b.id === 'SER_grand_prism.png') split.add(`${b.x},${b.y}`);
+  const reached = new Map<string, number>();
+  const seen = new Set();
+  const queue = dirs.map((_, direction) => ({x:2006,y:6,direction}));
+  for (let i=0; i<queue.length; i++) {
+    const {x,y,direction}=queue[i], key=`${x},${y},${direction}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const [dx,dy]=dirs[direction];
+    for (let step=1; ; step++) {
+      const nx=x+dx*step, ny=y+dy*step;
+      if (nx<2000 || nx>=2013 || ny<0 || ny>=13 || (nx===2006 && ny===6)) break;
+      const cell=`${nx},${ny}`;
+      reached.set(cell, (reached.get(cell) || 0) | (direction<2 ? 1 : 2));
+      if (split.has(cell)) {
+        for (let d=0; d<dirs.length; d++) if (d !== (direction ^ 1)) queue.push({x:nx,y:ny,direction:d});
+        break;
+      }
+    }
+  }
+  return reached;
+}
+
 export function computeCityStats(buildings: MapBuilding[], map: Map<string, BuildingParam>, mods: CityStatsMods = NEUTRAL_MODS): CityStats {
   const m: Required<CityStatsMods> = { ...NEUTRAL_MODS, ...mods };
   const list = Array.isArray(buildings) ? buildings : [];
+  const energy = districtEnergy(list);
+  const energyMultiplier = (b: MapBuilding) => { const axes = energy.get(`${b.x},${b.y}`) || 0; return 1 + 0.25 * ((axes & 1 ? 1 : 0) + (axes & 2 ? 1 : 0)); };
   const now = Date.now();
 
   // население — множитель политики "population" применяется здесь же (сверено с бандлом:
@@ -178,7 +214,7 @@ export function computeCityStats(buildings: MapBuilding[], map: Map<string, Buil
   for (const b of list) {
     const o = map.get(b.id); if (!o) continue;
     const lvl = Number(b.level || 1); if (lvl < 1 || isUnderConstruction(b, now)) continue;
-    rawPopulation += popAtLevel(o, lvl);
+    rawPopulation += popAtLevel(o, lvl) * (o.district === 'd2' ? energyMultiplier(b) : 1);
   }
   const population = rawPopulation * m.populationMult;
 
@@ -189,10 +225,12 @@ export function computeCityStats(buildings: MapBuilding[], map: Map<string, Buil
     const o = map.get(b.id); if (!o) continue;
     const lvl = Number(b.level || 1); if (lvl < 1 || isUnderConstruction(b, now)) continue;
     let p = profitAtLevel(o, lvl, population, m.urbanVitalityMult);
+    if (o.district === 'd2' && o.category === 'commercial') p *= energyMultiplier(b);
     p *= m.categoryIncomeMult(o.category) * m.buildingTypeIncomeMult(o.id);
     profit += p;
-    if (o.category === 'service' && o.service_category && (o.service_category as ServiceCat) in coverageByCatRaw) {
-      coverageByCatRaw[o.service_category as ServiceCat] += coverageAtLevel(o, lvl);
+    if (o.category === 'service' && o.service_category) {
+      const cats = o.service_category === 'all' ? SERVICE_CATS : [o.service_category as ServiceCat];
+      for (const cat of cats) if (cat in coverageByCatRaw) coverageByCatRaw[cat] += coverageAtLevel(o, lvl);
     }
   }
   // ОТОБРАЖАЕМОЕ покрытие — СЫРАЯ сумма, БЕЗ serviceCoverageMult (сверено verbatim с бандлом: Map
