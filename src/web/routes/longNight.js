@@ -34,6 +34,23 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
+  // Локальный id аккаунта не является игровым id. Проверяем игрока по tg_uid из токена
+  // и по ответу поиска игры перед отправкой, чтобы подарок не ушёл другому игроку.
+  app.post('/api/long-night/:accountId/gift-own-account',async(req,res)=>{
+    const sender=Number(req.params.accountId),targetId=req.body?.target_account_id;
+    if(!Number.isSafeInteger(sender)||!Number.isSafeInteger(targetId)||sender<=0||targetId<=0||sender===targetId)return res.status(400).json({ok:false,error:'Выберите другой аккаунт'});
+    try{
+      const{Account}=require('../../db/index'),target=await Account.findByPk(targetId);
+      if(!target?.access_token||target.access_token==='placeholder')return res.status(404).json({ok:false,error:'У получателя нет токена'});
+      let uid;try{uid=JSON.parse(Buffer.from(target.access_token.split('.')[1],'base64url').toString('utf8')).tg_uid}catch(_){}
+      if(!uid||!/^\d+$/.test(String(uid)))return res.status(409).json({ok:false,error:'Не удалось определить игровой ID получателя; обновите токен аккаунта'});
+      const api=await makeApiForAccount(sender),players=await api.get('/long-night/gifts/players?search='+encodeURIComponent(String(uid)));
+      const player=Array.isArray(players)?players.find(p=>String(p.id)===String(uid)):null;
+      if(!player)return res.status(409).json({ok:false,error:'Игра не нашла этот аккаунт среди получателей подарков'});
+      if(Number(player.again_in_days)>0)return res.status(409).json({ok:false,error:`Этому игроку можно подарить снова через ${player.again_in_days} дн.`});
+      const result=await api.post('/long-night/gifts/give',{to:player.id});let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.post('/api/long-night/:accountId/offer-buy',async(req,res)=>{
     const {day,price}=req.body||{};if(!Number.isInteger(day)||!price||typeof price!=='object')return res.status(400).json({ok:false,error:'Некорректное предложение'});
     try{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.offers),offer=state?.offer,current=offer?.price;
