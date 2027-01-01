@@ -98,7 +98,7 @@ async function cycle(api,account,{isEnabled=enabled,calculatePlan=calculate}={})
   state=next;actions++;logger.info(`[${account.name}] [long-night-auto] ${action.description}, цена ${action.cost}, прирост оценочно ${action.estimatedGain.toFixed(1)}/ч`);
  }
  const structural=structuralKey(state);if(structural!==saved.lastKey){
-  const plan=await calculatePlan(state);const fresh=await api.get('/long-night/island');if(fingerprint(fresh)!==fingerprint(state))throw Error('Остров изменился после поиска расстановки');state=fresh;
+  const plan=await calculatePlan(state,{exactMs:500});const fresh=await api.get('/long-night/island');if(fingerprint(fresh)!==fingerprint(state))throw Error('Остров изменился после поиска расстановки');state=fresh;
   if(plan.moves.length&&(plan.improvement>0.1||plan.wishesAfter>plan.wishesBefore)){
    let expected=state;for(const move of plan.moves){const now=await api.get('/long-night/island');if(fingerprint(now)!==fingerprint(expected))throw Error('Остров изменился во время перестановки');const p=now.pieces[move.piece],cell=now.board.find(c=>c.x===move.to.x&&c.y===move.to.y);if(!p||p.kind!==move.kind||(p.resident??null)!==move.resident||p.x!==move.from.x||p.y!==move.from.y||!cell||cell.ground!=='plot'||(p.kind!=='lantern'&&!cell.lit)||now.pieces.some(q=>q.x===move.to.x&&q.y===move.to.y))throw Error('Перемещение больше недоступно');
     const next=await mutate('move',{piece:move.piece,x:move.to.x,y:move.to.y},now);const moved=next.pieces[move.piece];if(!moved||moved.x!==move.to.x||moved.y!==move.to.y){readCheckpoint()[key]={...saved,blocked:true};saveCheckpoint();throw Error('Игра не подтвердила перемещение; авторазвитие остановлено')}expected=next;moves++;

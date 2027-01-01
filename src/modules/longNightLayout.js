@@ -21,7 +21,7 @@ function prepare(island){
  const shapes=Array.from({length:8},(_,r)=>[{radius:r,contains:p=>Math.abs(p.x)+Math.abs(p.y)<=r},{radius:r,contains:p=>Math.max(Math.abs(p.x),Math.abs(p.y))<=r}]).flat().filter(shape=>board.every(c=>!!c.lit===(shape.contains(c)||lamps.some(p=>near(c,p)))));
  if(!shapes.length)throw Error('Не удалось определить освещение ёлки: расчёт остановлен');
  // Если фонари скрывают различие, считаем гарантированно освещёнными только общие клетки.
- const treeLit=p=>shapes.every(shape=>shape.contains(p)),treeRadius=Math.min(...shapes.map(shape=>shape.radius));
+ const treeLit=p=>shapes.every(shape=>shape.contains(p)),treeRadius=Math.min(...shapes.map(shape=>shape.radius)),treeAmbiguous=plots.some(p=>shapes.some(shape=>shape.contains(p)!==shapes[0].contains(p)));
  const lit=(p,positions)=>treeLit(p)||positions.some((v,i)=>pieces[i].kind==='lantern'&&near(p,v));
  const current=pieces.map(p=>({x:p.x,y:p.y}));
  function details(pos,extra=null){
@@ -81,7 +81,7 @@ function prepare(island){
   const litFree=plots.filter(cell=>!pos.some(p=>key(p)===key(cell))&&(treeLit(cell)||pos.some((v,j)=>(j===pieces.length?kind:pieces[j].kind)==='lantern'&&near(cell,v)))).length;
   return {rate,wishes,currentWishes,preserve,ownGranted:kind==='cabin'?d[pieces.length].granted:true,ownFactor:d[pieces.length].factor,litFree};
  }
- return {pieces,plots,current,lit,score,evaluate,details,bases,virtual,treeRadius};
+ return {pieces,plots,current,lit,score,evaluate,details,bases,virtual,treeRadius,treeAmbiguous};
 }
 function planMoves(model,target){
  const pos=model.current.map(p=>({...p})), moves=[], seen=new Set();
@@ -105,20 +105,38 @@ function planMoves(model,target){
  return null;
 }
 function optimize(island,{iterations=120000,seed=912734,prioritizeWishes=true}={}){
- const m=prepare(island),current=m.score(m.current),weight=Math.max(1e9,current*1000),wishCount=pos=>m.evaluate(pos).wishes,fitness=pos=>{const result=m.evaluate(pos);return Number.isFinite(result.rate)?result.rate+(prioritizeWishes?weight*result.wishes:0):-Infinity};
- let best=current,bestFitness=fitness(m.current),bestPos=m.current.map(p=>({...p})),state=seed>>>0;
+ const m=prepare(island),initial=m.evaluate(m.current),current=initial.rate,minWishes=prioritizeWishes?initial.wishes:0;
+ let best=current,bestWishes=initial.wishes,bestPos=m.current.map(p=>({...p})),state=seed>>>0;
  const rnd=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
- let pos=bestPos.map(p=>({...p})),value=bestFitness;
- for(let it=0;it<iterations;it++){
-  if(it && it%20000===0){pos=bestPos.map(p=>({...p}));value=bestFitness}
-  const i=Math.floor(rnd()*pos.length),to=m.plots[Math.floor(rnd()*m.plots.length)];if(!to)break;
+ // Поиск может проходить через временно невыгодные варианты; итог не должен
+ // уменьшать ни тепло, ни число уже исполненных желаний.
+ const penalty=Math.max(1,current*.12),fitness=r=>Number.isFinite(r.rate)?r.rate-penalty*Math.max(0,minWishes-r.wishes):-Infinity;
+ const better=r=>Number.isFinite(r.rate)&&r.wishes>=minWishes&&(r.rate>best+1e-6||(Math.abs(r.rate-best)<=1e-6&&r.wishes>bestWishes));
+ function consider(pos,r){if(!better(r))return false;const moves=planMoves(m,pos);if(!moves)return false;best=r.rate;bestWishes=r.wishes;bestPos=pos.map(p=>({...p}));return true;}
+ let pos=bestPos.map(p=>({...p})),value=fitness(initial);
+ if(pos.length){for(let it=0;it<iterations;it++){
+  if(it&&it%20000===0){pos=bestPos.map(p=>({...p}));value=fitness(m.evaluate(pos));}
+  const before=pos.map(p=>({...p})),i=Math.floor(rnd()*pos.length),to=m.plots[Math.floor(rnd()*m.plots.length)];if(!to)break;
   const j=pos.findIndex(p=>key(p)===key(to));if(j===i)continue;
   const old=pos[i];pos[i]=to;if(j>=0)pos[j]=old;
-  const next=fitness(pos),temperature=Math.max(.15,35*(1-(it%20000)/20000));
-  if(Number.isFinite(next)&&(next>=value||rnd()<Math.exp((next-value)/temperature))){value=next;if(next>bestFitness+1e-7){const candidate=planMoves(m,pos);if(candidate){bestFitness=next;best=m.score(pos);bestPos=pos.map(p=>({...p}))}}}
-  else{pos[i]=old;if(j>=0)pos[j]=to}
+  // Тройные циклы открывают варианты, недостижимые выгодными одиночными ходами.
+  if(pos.length>=3&&rnd()<.15){let k=Math.floor(rnd()*pos.length);if(k!==i&&k!==j){const previous=pos[k];pos[k]=pos[i];pos[i]=previous;}}
+  const result=m.evaluate(pos),next=fitness(result),temperature=Math.max(.15,Math.max(35,current*.025)*(1-(it%20000)/20000));
+  if(Number.isFinite(next)&&(next>=value||rnd()<Math.exp((next-value)/temperature))){value=next;consider(pos,result);}else pos=before;
+ }}
+ // Детерминированная доводка проверяет каждый одиночный перенос и обмен,
+ // чтобы не оставить очевидный выигрыш из-за случайного выбора ходов.
+ for(let pass=0;pass<4&&bestPos.length;pass++){
+  const base=bestPos.map(p=>({...p}));let improved=false;
+  for(let i=0;i<base.length;i++)for(const target of m.plots){
+   const j=base.findIndex(p=>key(p)===key(target));if(j===i)continue;
+   const candidate=base.map(p=>({...p})),old=candidate[i];candidate[i]=target;if(j>=0)candidate[j]=old;
+   if(consider(candidate,m.evaluate(candidate)))improved=true;
+  }
+  if(!improved)break;
  }
  const moves=planMoves(m,bestPos)||[];
- return {currentRate:current,estimatedRate:best,improvement:best-current,moves,positions:bestPos,iterations,treeRadius:m.treeRadius,wishesBefore:wishCount(m.current),wishesAfter:wishCount(bestPos),approximate:true};
+ return {currentRate:current,estimatedRate:best,improvement:best-current,moves,positions:bestPos,iterations,treeRadius:m.treeRadius,wishesBefore:initial.wishes,wishesAfter:bestWishes,approximate:true};
 }
+
 module.exports={prepare,optimize,planMoves,supportsResident:name=>knownResidents.has(name)};

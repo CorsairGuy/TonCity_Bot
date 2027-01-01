@@ -57,6 +57,29 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       const api=await makeApiForAccount(req.params.accountId);res.json({ok:true,data:await api.get('/long-night/gifts/players?search='+encodeURIComponent(search))});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
+  // Один пользовательский запуск выполняет попытки дня выбранных аккаунтов и не повторяется завтра.
+  let fishingJob=null;
+  app.get('/api/long-night/fishing-auto/status',async(req,res)=>{const saved=require('../../config').loadSettings()?.longNightFishingAuto;res.json({ok:true,job:fishingJob,preferences:saved?{depths:saved.depths,rewards:saved.rewards}:null});});
+  app.post('/api/long-night/fishing-auto/stop',async(req,res)=>{if(fishingJob?.running)fishingJob.cancelled=true;res.json({ok:true,job:fishingJob});});
+  app.post('/api/long-night/fishing-auto/start',async(req,res)=>{
+    const ids=req.body?.accounts;if(!Array.isArray(ids)||!ids.length||ids.length>5000||ids.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(ids).size!==ids.length)return res.status(400).json({ok:false,error:'Выберите доступные аккаунты'});
+    if(fishingJob?.running)return res.status(409).json({ok:false,error:'Авторыбалка уже выполняется'});
+    let settings;try{settings=require('../../modules/longNightFishingAuto').validateOptions({depths:req.body?.depths,rewards:req.body?.rewards,match:'either',paid:true,budget:null});}catch(e){return res.status(400).json({ok:false,error:e.message});}
+    try{const{Account}=require('../../db/index'),accounts=await Account.findAll({attributes:['id','name','access_token']});const valid=new Map(accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>[Number(a.id),a]));if(ids.some(id=>!valid.has(id)))return res.status(400).json({ok:false,error:'Аккаунт недоступен'});
+      if(fishingJob?.running)return res.status(409).json({ok:false,error:'Авторыбалка уже выполняется'});
+      const config=require('../../config'),saved=config.loadSettings();saved.longNightFishingAuto={depths:settings.depths,rewards:settings.rewards};config.saveSettings(saved);
+      const job=fishingJob={id:Date.now(),running:true,cancelled:false,startedAt:Date.now(),settings,rows:ids.map(id=>({id,name:valid.get(id).name,status:'waiting',spent:0,casts:0,kept:0,rewards:[]}))};res.json({ok:true,job});
+      void (async()=>{let cursor=0;const ops=require('../lib/opRegistry'),{runAutomaticFishing}=require('../../modules/longNightFishingAuto');
+       async function worker(){for(;;){const index=cursor++;if(index>=job.rows.length)return;const row=job.rows[index];if(job.cancelled){row.status='cancelled';row.reason='Остановлено пользователем';continue;}
+        try{const api=await makeApiForAccount(row.id),key='longNightFishing:'+row.id;if(ops.statusOf([key])[key]){row.status='error';row.reason='Другое действие рыбалки уже выполняется';continue;}row.status='running';
+         const result=await ops.run(key,()=>runAutomaticFishing(api,settings,{cancelled:()=>job.cancelled,onUpdate:update=>{Object.assign(row,update);invalidateSections(String(row.id));}}));
+         Object.assign(row,result,{status:result.uncertain?'error':job.cancelled?'cancelled':'done'});invalidateSections(String(row.id));
+        }catch(e){row.status='error';row.reason=midErr(e);invalidateSections(String(row.id));}
+       }}
+       try{await Promise.all(Array.from({length:Math.min(3,job.rows.length)},()=>worker()));}finally{job.running=false;job.finishedAt=Date.now();}
+      })().catch(()=>{job.running=false;job.error='Авторыбалка остановилась из-за ошибки';});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.get('/api/long-night/:accountId/:section',async(req,res)=>{
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
       const data=req.params.section==='island'?await readIsland(req.params.accountId):await readSection(req.params.accountId,req.params.section,req.query?.force==='1');
@@ -195,7 +218,27 @@ module.exports=function(app,{makeApiForAccount,midErr}){
   // План привязан к актуальному снимку и аккаунту; повторное применение невозможно.
   const islandPlans=new Map();
   const islandLayoutKey=id=>'longNightLayout:'+id;
-  function layoutFingerprint(d){return JSON.stringify({running:d.running,day:d.day,fire:d.fire,rate:d.rate,tree:d.tree?.rate,board:(d.board||[]).map(c=>[c.x,c.y,c.ground,!!c.lit]),pieces:(d.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null,p.x,p.y,p.rate??null,!!p.granted,!!p.lit])});}
+  function layoutFingerprint(d){return JSON.stringify({running:d.running,day:d.day,rate:d.rate,tree:d.tree?.rate,board:(d.board||[]).map(c=>[c.x,c.y,c.ground,!!c.lit]),pieces:(d.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null,p.x,p.y,p.rate??null,!!p.granted,!!p.lit])});}
+  // Долгий перебор выполняется отдельно от блокировок острова. План всегда
+  // привязан к исходному снимку и повторно сверяется перед применением.
+  let exhaustiveJob=null,exhaustiveHandle=null;
+  app.get('/api/long-night/island-layout/exhaustive/status',async(req,res)=>res.json({ok:true,job:exhaustiveJob}));
+  app.post('/api/long-night/:accountId/island-layout/exhaustive/start',async(req,res)=>{
+    const id=Number(req.params.accountId);if(!Number.isSafeInteger(id)||id<1)return res.status(400).json({ok:false,error:'Некорректный аккаунт'});
+    if(exhaustiveJob?.running)return res.status(409).json({ok:false,error:'Полный перебор уже выполняется'});
+    try{const island=await readIsland(String(id)),fingerprint=layoutFingerprint(island);if(exhaustiveJob?.running)return res.status(409).json({ok:false,error:'Полный перебор уже выполняется'});
+      const saved=islandPlans.get(String(id)),initialPlan=saved?.fingerprint===fingerprint?saved.plan:null;
+      const job=exhaustiveJob={id:Date.now(),accountId:id,running:true,stopping:false,startedAt:Date.now(),nodes:0,examined:0,bestRate:Number(island.rate)||0};
+      const handle=exhaustiveHandle=require('../../modules/longNightLayoutWorker').startExhaustive(island,{initialPlan,onProgress:p=>{Object.assign(job,p)}});
+      let checking=false;const monitor=setInterval(async()=>{if(!job.running||job.stopping||checking)return;checking=true;try{const current=await readIsland(String(id));if(job.running&&layoutFingerprint(current)!==fingerprint){job.stale=true;job.stopping=true;handle.cancel();}}catch(_){}finally{checking=false}},30000);monitor.unref?.();
+      handle.done.then(plan=>{clearInterval(monitor);if(job.stale){Object.assign(job,{running:false,finishedAt:Date.now(),status:'stale',error:'Остров изменился во время перебора. Запустите поиск заново.'});return;}const token=require('node:crypto').randomUUID();islandPlans.set(String(id),{token,fingerprint,plan,expires:Date.now()+10*60*1000});Object.assign(job,{running:false,finishedAt:Date.now(),status:plan.cancelled?'stopped':'finished',examined:plan.examined,nodes:plan.searchNodes,bestRate:plan.estimatedRate,plan:{accountId:id,token,...plan}});}).catch(e=>{clearInterval(monitor);Object.assign(job,{running:false,finishedAt:Date.now(),status:'error',error:midErr(e)});});
+      res.json({ok:true,job});
+    }catch(e){if(exhaustiveJob?.accountId===id&&exhaustiveJob.running)exhaustiveJob.running=false;res.status(500).json({ok:false,error:midErr(e)});}
+  });
+  app.post('/api/long-night/:accountId/island-layout/exhaustive/stop',async(req,res)=>{
+    const id=Number(req.params.accountId);if(!exhaustiveJob?.running||exhaustiveJob.accountId!==id)return res.status(409).json({ok:false,error:'Для этого острова нет запущенного перебора'});
+    exhaustiveJob.stopping=true;exhaustiveHandle.cancel();res.json({ok:true,job:exhaustiveJob});
+  });
   app.post('/api/long-night/:accountId/island-layout/optimize',async(req,res)=>{
     const id=req.params.accountId,ops=require('../lib/opRegistry'),key=islandLayoutKey(id);
     if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Расстановка уже рассчитывается или применяется'});
