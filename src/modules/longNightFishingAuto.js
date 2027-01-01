@@ -24,8 +24,19 @@ function validateOptions(value){
  if(value.match==='both'&&(!value.depths.length||!value.rewards.length))throw Error('Выберите хотя бы одну глубину и награду');
  return{depths:[...new Set(value.depths)],rewards:[...new Set(value.rewards)],match:value.match,paid:value.paid,budget:value.budget};
 }
-async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()=>{}}={}){
- const options=validateOptions(settings);let state=await api.get('/long-night/fishing'),spent=0,casts=0,kept=0,steps=0,rewards=[];
+async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+ const options=validateOptions(settings);let state=null,spent=0,casts=0,kept=0,steps=0,rewards=[];
+ async function readState(before,action){
+  let observed=null;
+  for(let attempt=0;attempt<4&&!cancelled();attempt++){
+   if(attempt)await wait(2000);
+   if(cancelled())break;
+   try{const next=await api.get('/long-night/fishing');if(next&&Array.isArray(next.depths)){observed=next;if(!before||changedAfter(before,action,next))return{state:next,applied:!!before};}}catch(_){}
+   onUpdate({state:observed,spent,casts,kept,steps,rewards:[...rewards],reason:'Перечитываем состояние после обрыва…'});
+  }
+  return{state:observed,applied:false};
+ }
+ const initial=await readState();state=initial.state;if(!state)return{state:null,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Не удалось прочитать состояние рыбалки после повторных попыток',uncertain:!cancelled()};
  const castQuota=Number.isInteger(state?.casts_left)?Math.max(0,state.casts_left):0,maxSteps=(castQuota+1)*((state?.depths?.length||0)+2)+5,resetSeconds=typeof state?.ends_in_seconds==='number'?state.ends_in_seconds:NaN,resetAt=Number.isFinite(resetSeconds)&&resetSeconds>=0?Date.now()+resetSeconds*1000:Infinity;
  while(!cancelled()&&steps<maxSteps){
   if(!Array.isArray(state?.depths)||options.depths.some(depth=>depth>state.depths.length))return{state,spent,casts,kept,steps,rewards,reason:'Выбранная глубина отсутствует в данных игры; проверьте состояние аккаунта'};
@@ -33,15 +44,14 @@ async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()
   if(!state.hook&&casts>=castQuota)return{state,spent,casts,kept,steps,rewards,reason:'Забросы на момент запуска исчерпаны'};
   const choice=selectAction(state,options,spent);if(choice.stop)return{state,spent,casts,kept,steps,rewards,reason:choice.stop};
   const before=state,body=validateAction(before,choice.action,choice.body);let result;
-  try{result=await api.post('/long-night/fishing/'+choice.action,body);}catch(error){
-   let observed;try{observed=await api.get('/long-night/fishing')}catch(_){}
-   const applied=changedAfter(before,choice.action,observed);if(applied){steps++;if(choice.action==='cast'){spent+=Number(before.price)||0;casts++;}if(choice.action==='keep')kept++;}
-   return{state:observed??null,spent,casts,kept,steps,rewards,reason:applied?'Ответ потерян; действие подтверждено повторным чтением, проверьте награду. Автоигра остановлена':'Действие не подтверждено; автоигра остановлена после повторной проверки',uncertain:!applied};
-  }
+  try{result=await api.post('/long-night/fishing/'+choice.action,body);}catch(_){result=null;}
   if(!result||!Array.isArray(result.depths)||!changedAfter(before,choice.action,result)){
-   let observed;try{observed=await api.get('/long-night/fishing')}catch(_){}
-   const applied=changedAfter(before,choice.action,observed);if(applied){steps++;if(choice.action==='cast'){spent+=Number(before.price)||0;casts++;}if(choice.action==='keep')kept++;}
-   return{state:observed??null,spent,casts,kept,steps,rewards,reason:applied?'Неполный ответ; действие подтверждено повторным чтением, проверьте награду. Автоигра остановлена':'Действие не подтверждено; автоигра остановлена после повторной проверки',uncertain:!applied};
+   onUpdate({state:before,spent,casts,kept,steps,rewards:[...rewards],reason:'Ответ не получен; перечитываем состояние игры…'});
+   const synced=await readState(before,choice.action);
+   if(!synced.applied)return{state:synced.state,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Результат действия не подтверждён после повторного чтения; автоматическая отправка остановлена до проверки состояния',uncertain:!cancelled()};
+   state=synced.state;steps++;if(choice.action==='cast'){spent+=Number(before.price)||0;casts++;}if(choice.action==='keep'){kept++;if(before.hook?.catch)rewards.push({catch:before.hook.catch,depth:before.hook.depth,outcome:'kept',targetDepth:!!choice.targetDepth,targetReward:!!choice.targetReward,targetRewardKey:choice.targetRewardKey??null});}
+   onUpdate({state,spent,casts,kept,steps,rewards:[...rewards],reason:'Состояние восстановлено; авторыбалка продолжается'});
+   continue;
   }
   state=result;steps++;if(choice.action==='cast'){casts++;spent+=Number(before.price)||0;}if(choice.action==='keep')kept++;
   if(choice.action==='keep'||result.result?.outcome==='snapped'){const prize=result.result?.catch??(choice.action==='keep'?before.hook?.catch:null);if(prize)rewards.push({catch:prize,depth:before.hook?.depth??null,outcome:result.result?.outcome??'kept',targetDepth:choice.action==='keep'&&!!choice.targetDepth,targetReward:choice.action==='keep'&&!!choice.targetReward,targetRewardKey:choice.action==='keep'?choice.targetRewardKey:null});}
