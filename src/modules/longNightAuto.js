@@ -11,8 +11,8 @@ function readCheckpoint(){if(checkpoint)return checkpoint;try{checkpoint=JSON.pa
 function saveCheckpoint(){fs.mkdirSync(path.dirname(FILE),{recursive:true});const tmp=FILE+'.tmp';fs.writeFileSync(tmp,JSON.stringify(readCheckpoint(),null,1));fs.renameSync(tmp,FILE);}
 function reset(id){delete readCheckpoint()[String(id)];saveCheckpoint();status.delete(Number(id));}
 function getStatus(){return Object.fromEntries(status);}
-function selectedIds(){const value=loadSettings()?.longNightAuto?.accounts;return new Set((Array.isArray(value)?value:[]).filter(Number.isSafeInteger));}
-function enabled(id){return selectedIds().has(Number(id));}
+function enabled(id){const settings=loadSettings()?.longNightAuto||{},n=Number(id);if(Array.isArray(settings.disabledAccounts))return !settings.disabledAccounts.includes(n);if(Array.isArray(settings.accounts))return settings.accounts.includes(n);return true;}
+function selectedIds(ids){const all=ids||require('../utils/accountLoops').listClients().map(c=>Number(c.account.id));return new Set(all.map(Number).filter(id=>Number.isSafeInteger(id)&&enabled(id)));}
 function structuralKey(s){return JSON.stringify({running:!!s.running,fire:s.fire,tree:[!!s.tree?.upgraded,s.tree?.rate],board:(s.board||[]).map(c=>[c.x,c.y,c.ground]),pieces:(s.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),residents:(s.residents||[]).map(r=>r.resident).sort(),available:(s.buildings||[]).filter(b=>b.cost!=null&&Number(b.day)<=Number(s.day)).map(b=>[b.kind,b.cost,b.max??null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))});}
 function fingerprint(s){return JSON.stringify({key:structuralKey(s),rate:s.rate,pieces:(s.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null,p.x,p.y,p.rate,p.granted]),lit:(s.board||[]).map(c=>!!c.lit)});}
 const at=(p,q)=>p.x===q.x&&p.y===q.y;
@@ -101,4 +101,4 @@ async function cycle(api,account,{isEnabled=enabled,calculatePlan=calculate}={})
  const message=`Тепло ${Number(state.rate).toFixed(1)}/ч · действий ${actions} · сборов ${collected} · перемещений ${moves}${forecast}`;note(message,nextAt);return{actions,moves,collected,rate:state.rate,nextAt};
 }
 async function runLoop(){const due=new Map();while(true){const ids=selectedIds(),now=Date.now(),clients=require('../utils/accountLoops').listClients(),active=new Set(clients.map(c=>Number(c.account.id)));for(const id of due.keys())if(!ids.has(id)||!active.has(id))due.delete(id);for(const {api,account} of clients){const id=Number(account.id);if(!ids.has(id)||(due.get(id)||0)>now)continue;const key='longNightLayout:'+id;if(ops.statusOf([key])[key]){due.set(id,Date.now()+10000);continue;}try{const result=await ops.run(key,()=>cycle(api,account));due.set(id,Math.min(result.nextAt??Infinity,Date.now()+5*60*1000))}catch(e){due.set(id,Date.now()+5*60*1000);status.set(id,{message:e.message,at:Date.now(),error:true});logger.warn(`[${account.name}] [long-night-auto] ${e.message}`)}}const next=Math.min(Date.now()+60_000,...due.values());await sleep(Math.max(1000,next-Date.now()));}}
-module.exports={chooseNext,structuralKey,fingerprint,cycle,runLoop,reset,getStatus,selectedIds};
+module.exports={chooseNext,structuralKey,fingerprint,cycle,runLoop,reset,getStatus,selectedIds,enabled};

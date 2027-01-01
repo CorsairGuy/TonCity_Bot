@@ -26,21 +26,22 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     if(!pending){pending=(async()=>{const api=await makeApiForAccount(accountId);return api.get(paths.island)})();islandReads.set(accountId,pending);}
     try{return await pending}finally{if(islandReads.get(accountId)===pending)islandReads.delete(accountId)}
   }
+  async function automationAccounts(){const{Account}=require('../../db/index'),accounts=await Account.findAll({attributes:['id','access_token']});return accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>Number(a.id));}
   app.get('/api/long-night/automation',async(req,res)=>{
-    try{const auto=require('../../modules/longNightAuto');res.json({ok:true,accounts:[...auto.selectedIds()],status:auto.getStatus()});}catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+    try{const auto=require('../../modules/longNightAuto'),ids=await automationAccounts();res.json({ok:true,accounts:[...auto.selectedIds(ids)],status:auto.getStatus()});}catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/automation',async(req,res)=>{
     const ids=req.body?.accounts;if(!Array.isArray(ids)||ids.length>5000||ids.some(id=>!Number.isSafeInteger(id)||id<1)||new Set(ids).size!==ids.length)return res.status(400).json({ok:false,error:'Некорректный список аккаунтов'});
-    try{const{Account}=require('../../db/index'),accounts=await Account.findAll({attributes:['id','access_token']});const valid=new Set(accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>Number(a.id)));if(ids.some(id=>!valid.has(id)))return res.status(400).json({ok:false,error:'Аккаунт недоступен'});
-      const config=require('../../config'),auto=require('../../modules/longNightAuto'),previous=auto.selectedIds();for(const id of ids)if(!previous.has(id))auto.reset(id);
-      const settings=config.loadSettings();settings.longNightAuto={...(settings.longNightAuto||{}),accounts:ids};config.saveSettings(settings);res.json({ok:true,accounts:ids});
+    try{const all=await automationAccounts(),valid=new Set(all);if(ids.some(id=>!valid.has(id)))return res.status(400).json({ok:false,error:'Аккаунт недоступен'});
+      const config=require('../../config'),auto=require('../../modules/longNightAuto'),previous=auto.selectedIds(all);for(const id of ids)if(!previous.has(id))auto.reset(id);
+      const settings=config.loadSettings();settings.longNightAuto={disabledAccounts:[...(settings.longNightAuto?.disabledAccounts||[]).filter(id=>!valid.has(id)),...all.filter(id=>!ids.includes(id))]};config.saveSettings(settings);res.json({ok:true,accounts:ids});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   app.post('/api/long-night/:accountId/automation',async(req,res)=>{
     const id=Number(req.params.accountId),enabled=req.body?.enabled;if(!Number.isSafeInteger(id)||id<1||typeof enabled!=='boolean')return res.status(400).json({ok:false,error:'Некорректные настройки'});
-    try{const{Account}=require('../../db/index'),acc=await Account.findByPk(id);if(!acc?.access_token||acc.access_token==='placeholder')return res.status(404).json({ok:false,error:'Аккаунт недоступен'});
-      const config=require('../../config'),auto=require('../../modules/longNightAuto'),previous=auto.selectedIds();if(enabled&&!previous.has(id))auto.reset(id);if(enabled)previous.add(id);else previous.delete(id);
-      const settings=config.loadSettings();settings.longNightAuto={...(settings.longNightAuto||{}),accounts:[...previous]};config.saveSettings(settings);res.json({ok:true,accounts:[...previous]});
+    try{const all=await automationAccounts();if(!all.includes(id))return res.status(404).json({ok:false,error:'Аккаунт недоступен'});
+      const config=require('../../config'),auto=require('../../modules/longNightAuto'),previous=auto.selectedIds(all);if(enabled&&!previous.has(id))auto.reset(id);if(enabled)previous.add(id);else previous.delete(id);
+      const settings=config.loadSettings();settings.longNightAuto={disabledAccounts:[...(settings.longNightAuto?.disabledAccounts||[]).filter(n=>!all.includes(n)),...all.filter(n=>!previous.has(n))]};config.saveSettings(settings);res.json({ok:true,accounts:[...previous]});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
   const giftHistory=require('../../modules/longNightGiftHistory');
