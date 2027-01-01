@@ -16,10 +16,13 @@ function prepare(island){
  if(new Set(pieces.map(key)).size!==pieces.length)throw Error('Несколько построек занимают одну клетку');
  const bounds={minX:Math.min(...board.map(c=>c.x)),maxX:Math.max(...board.map(c=>c.x)),minY:Math.min(...board.map(c=>c.y)),maxY:Math.max(...board.map(c=>c.y))};
  const lamps=pieces.filter(p=>p.kind==='lantern');
- const radii=Array.from({length:8},(_,r)=>r).filter(r=>board.every(c=>!!c.lit===(Math.abs(c.x)+Math.abs(c.y)<=r||lamps.some(p=>near(c,p)))));
- if(!radii.length)throw Error('Не удалось определить освещение ёлки: расчёт остановлен');
- const treeRadius=Math.min(...radii);
- const lit=(p,positions)=>Math.abs(p.x)+Math.abs(p.y)<=treeRadius||positions.some((v,i)=>pieces[i].kind==='lantern'&&near(p,v));
+ // До улучшения ёлка освещает квадрат вокруг себя; после него появляются лучи.
+ // Проверяем обе геометрии по всему ответу, не предполагая стадию события.
+ const shapes=Array.from({length:8},(_,r)=>[{radius:r,contains:p=>Math.abs(p.x)+Math.abs(p.y)<=r},{radius:r,contains:p=>Math.max(Math.abs(p.x),Math.abs(p.y))<=r}]).flat().filter(shape=>board.every(c=>!!c.lit===(shape.contains(c)||lamps.some(p=>near(c,p)))));
+ if(!shapes.length)throw Error('Не удалось определить освещение ёлки: расчёт остановлен');
+ // Если фонари скрывают различие, считаем гарантированно освещёнными только общие клетки.
+ const treeLit=p=>shapes.every(shape=>shape.contains(p)),treeRadius=Math.min(...shapes.map(shape=>shape.radius));
+ const lit=(p,positions)=>treeLit(p)||positions.some((v,i)=>pieces[i].kind==='lantern'&&near(p,v));
  const current=pieces.map(p=>({x:p.x,y:p.y}));
  function details(pos,extra=null){
   const all=extra?[...pieces,extra]:pieces,values=[];
@@ -42,7 +45,7 @@ function prepare(island){
     case 'fisherman':granted=at.x===bounds.minX||at.x===bounds.maxX||at.y===bounds.minY||at.y===bounds.maxY;break;
    }
    const factor=p.kind==='cabin'?(1+.35*bakeries)*(granted?2:1):p.kind==='rink'?Math.pow(new Set(neighbors.map(n=>n.q.kind).filter(k=>k!=='lantern'&&k!=='rink')).size,2):0;
-   values.push({granted,factor,lit:Math.abs(at.x)+Math.abs(at.y)<=treeRadius||pos.some((v,j)=>all[j].kind==='lantern'&&near(at,v))});
+   values.push({granted,factor,lit:treeLit(at)||pos.some((v,j)=>all[j].kind==='lantern'&&near(at,v))});
   }
   return values;
  }
@@ -75,7 +78,7 @@ function prepare(island){
   const currentWishes=pieces.reduce((sum,p,i)=>sum+(p.kind==='cabin'&&initialDetails[i].granted?1:0),0);
   const wishes=pieces.reduce((sum,p,i)=>sum+(p.kind==='cabin'&&d[i].granted?1:0),0)+(kind==='cabin'&&d[pieces.length].granted?1:0);
   const preserve=pieces.every((p,i)=>p.kind!=='cabin'||!initialDetails[i].granted||d[i].granted);
-  const litFree=plots.filter(cell=>!pos.some(p=>key(p)===key(cell))&&(Math.abs(cell.x)+Math.abs(cell.y)<=treeRadius||pos.some((v,j)=>(j===pieces.length?kind:pieces[j].kind)==='lantern'&&near(cell,v)))).length;
+  const litFree=plots.filter(cell=>!pos.some(p=>key(p)===key(cell))&&(treeLit(cell)||pos.some((v,j)=>(j===pieces.length?kind:pieces[j].kind)==='lantern'&&near(cell,v)))).length;
   return {rate,wishes,currentWishes,preserve,ownGranted:kind==='cabin'?d[pieces.length].granted:true,ownFactor:d[pieces.length].factor,litFree};
  }
  return {pieces,plots,current,lit,score,evaluate,details,bases,virtual,treeRadius};

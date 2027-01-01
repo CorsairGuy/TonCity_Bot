@@ -25,3 +25,9 @@ const fisherman={running:true,day:5,fire:1,tree:{rate:14},board:shoreBoard,piece
 const fm=prepare(fisherman);assert.equal(fm.score([{x:-3,y:1}]),126);assert.equal(fm.score([{x:-2,y:0}]),70);assert.equal(fm.score([{x:1,y:3}]),126);
 assert.throws(()=>prepare({...fisherman,pieces:[{...fisherman.pieces[0],granted:false}]}),/не совпали/);
 console.log('PASS: поиск улучшает тепло, план состоит из допустимых ходов, неподтверждённые механики и неверные данные блокируются');
+
+// Неулучшенная ёлка освещает также угловые клетки квадрата 3×3.
+const initialBoard=board.map(c=>({...c,lit:Math.max(Math.abs(c.x),Math.abs(c.y))<=1}));
+const initial={running:true,day:1,tree:{upgraded:false,rate:7},board:initialBoard,pieces:[],rate:7};
+const initialModel=prepare(initial);assert.equal(initialModel.lit({x:1,y:1},[]),true);assert.equal(initialModel.lit({x:2,y:0},[]),false);
+console.log('PASS lighting for unupgraded tree');
