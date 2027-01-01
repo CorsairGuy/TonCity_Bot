@@ -272,6 +272,7 @@ async function main(){
     await sleep(300);
   }
   logger.info('[session] все сессии проверены');
+  require('./modules/longNightAuto').runLoop().catch(e=>logger.error(`[long-night-auto] ${e.message}`));
   // цикл рынка — только аккаунты, у которых на карте есть Центральный рынок (наличие берём из /progress/,
   // сохранённого в special_buildings при проверке сессии выше). Иначе запросы летят в 403 «нет здания».
   const hasBuilding=(acc,key)=>String(acc.special_buildings||'').split(',').includes(key);

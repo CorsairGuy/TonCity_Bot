@@ -29,6 +29,8 @@ const DEFAULTS={
   // BOT_TAG в .env — его меняет обновлятель; здесь только «ставить новое само» для плавающих каналов
   // (ветка, stable). Закреплённая версия не обновляется никогда.
   update:{auto:true},
+  // Авторазвитие острова включается для выбранных аккаунтов пользователем.
+  longNightAuto:{accounts:[]},
   // автооплата гильдейских взносов (modules/guildFeesAuto.js): трата валюты — по умолчанию выключена;
   // reserve — сколько монет/кристаллов должно остаться на балансе после оплаты
   guildFees:{auto:false,reserve:{coins:0,crystals:0}},
@@ -78,6 +80,7 @@ function getConfig(){
     growthModePopulation:s.growthModePopulation??2500000,
     features:s.features,
     questAutomation:s.questAutomation,
+    longNightAuto:s.longNightAuto,
     guildFees:s.guildFees,
       stakingConfig,sellItems,
     promoCodes:Array.isArray(s.promoCodes)?s.promoCodes.filter(Boolean):[],

@@ -21,6 +21,8 @@ const Policies = lazy(() => import('./pages/Policies').then(m => ({ default: m.P
 const LongNightWorld = lazy(() => import('./pages/LongNightWorld').then(m => ({ default: m.LongNightWorld })));
 const LongNight = lazy(() => import('./pages/LongNight').then(m => ({ default: m.LongNight })));
 const LongNightActivities = lazy(() => import('./pages/LongNightActivities').then(m => ({ default: m.LongNightActivities })));
+const LongNightShop = lazy(() => import('./pages/LongNightShop').then(m => ({ default: m.LongNightShop })));
+const LongNightFishing = lazy(() => import('./pages/LongNightFishing').then(m => ({ default: m.LongNightFishing })));
 const LongNightPuzzles = lazy(() => import('./pages/LongNightPuzzles').then(m => ({ default: m.LongNightPuzzles })));
 const Fortune = lazy(() => import('./pages/Fortune').then(m => ({ default: m.Fortune })));
 const Daily = lazy(() => import('./pages/Daily').then(m => ({ default: m.Daily })));
@@ -124,7 +126,7 @@ function saveOpenGroups(s: Set<string>) {
 
 // page → group mapping (same as original)
 const PAGE_GROUP: Record<string, string> = {
-  'long-night-gifts':'long-night', 'long-night-offers':'long-night', 'long-night-puzzles':'long-night', 'long-night-calendar':'long-night', 'long-night-tasks':'long-night', 'long-night-rewards':'long-night', 'long-night-shop':'long-night', 'long-night-island':'long-night', 'long-night-rating':'long-night',
+  'long-night-fishing':'long-night', 'long-night-gifts':'long-night', 'long-night-offers':'long-night', 'long-night-puzzles':'long-night', 'long-night-calendar':'long-night', 'long-night-tasks':'long-night', 'long-night-rewards':'long-night', 'long-night-shop':'long-night', 'long-night-island':'long-night',
   inventory: 'storage', policies: 'storage',
   reserve: 'reserve',
   fortune: 'fortune', 'fortune-grand': 'fortune',
@@ -244,11 +246,10 @@ function SidebarNav({ open, onClose }: { open: boolean; onClose: () => void }) {
           {item('long-night-rewards','Награды',StarIcon)}
           {item('long-night-shop','Магазин',TagIcon)}
           {item('long-night-island','Остров',HomeIcon)}
-          {item('long-night-rating','Рейтинг',TrophyIcon)}
           {item('long-night-puzzles','Головоломки',LightBulbIcon)}
           {item('long-night-gifts','Подарки',GiftIcon)}
           {item('long-night-offers','Предложения',TagIcon)}
-          {item('long-night-fishing','Рыбалка',GraphIcon,true)}
+          {item('long-night-fishing','Рыбалка',GraphIcon)}
           {item('long-night-ornaments','Ёлочные шары',StarIcon,true)}
           {item('long-night-duels','Зимние дуэли',TrophyIcon,true)}
         </>)}
@@ -479,11 +480,11 @@ export default function App() {
           <Route path="/long-night-calendar" element={<LongNight section="calendar" />} />
           <Route path="/long-night-tasks" element={<LongNight section="tasks" />} />
           <Route path="/long-night-rewards" element={<LongNight section="rewards" />} />
-          <Route path="/long-night-shop" element={<LongNight section="shop" />} />
+          <Route path="/long-night-shop" element={<LongNightShop />} />
           <Route path="/long-night-island" element={<LongNightWorld />} />
-          <Route path="/long-night-rating" element={<LongNight section="rating" />} />
           <Route path="/long-night-gifts" element={<LongNightActivities section="gifts" />} />
           <Route path="/long-night-offers" element={<LongNightActivities section="offers" />} />
+          <Route path="/long-night-fishing" element={<LongNightFishing />} />
           <Route path="/long-night-puzzles" element={<LongNightPuzzles />} />
           <Route path="/anniversary-offer"    element={<AnniversaryOffer />} />
           <Route path="/anniversary-carnival" element={<AnniversaryCarnival />} />

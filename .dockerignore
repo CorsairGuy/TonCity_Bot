@@ -22,6 +22,7 @@ tmp
 # src/config.js loadSettings())
 config/settings.json
 config/bot-state.json
+config/long-night-auto-state.json
 
 # редакторские / ОС
 .vscode
@@ -39,3 +40,5 @@ config/capital-buildings-live.json
 config/github-cache.json
 .claude
 bundles/
+
+config/long-night-gift-history.json

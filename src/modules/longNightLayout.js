@@ -2,7 +2,7 @@
 // Перестановка существующих построек. Исходные тарифы сверяются с ответом игры.
 const near=(a,b)=>Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))<=1;
 const key=p=>`${p.x},${p.y}`;
-const knownResidents=new Set(['lamplighter','baker','postmistress','skater','toymaker','twins','musician','tailor','cat','gardener']);
+const knownResidents=new Set(['lamplighter','baker','postmistress','skater','toymaker','twins','musician','tailor','cat','gardener','fisherman']);
 const knownKinds=new Set(['cabin','lantern','bakery','rink','workshop']);
 function prepare(island){
  if(!island?.running||!Array.isArray(island.board)||!Array.isArray(island.pieces)||!Number.isFinite(island.rate))throw Error('Игра не вернула действующий остров');
@@ -14,16 +14,17 @@ function prepare(island){
  if(unknownResidents.length)throw Error(`Для жителей ${unknownResidents.join(', ')} условия ещё не сверены с игрой; расчёт отключён`);
  if(pieces.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y)||!plots.some(q=>key(p)===key(q))))throw Error('Некорректные координаты построек');
  if(new Set(pieces.map(key)).size!==pieces.length)throw Error('Несколько построек занимают одну клетку');
+ const bounds={minX:Math.min(...board.map(c=>c.x)),maxX:Math.max(...board.map(c=>c.x)),minY:Math.min(...board.map(c=>c.y)),maxY:Math.max(...board.map(c=>c.y))};
  const lamps=pieces.filter(p=>p.kind==='lantern');
  const radii=Array.from({length:8},(_,r)=>r).filter(r=>board.every(c=>!!c.lit===(Math.abs(c.x)+Math.abs(c.y)<=r||lamps.some(p=>near(c,p)))));
  if(!radii.length)throw Error('Не удалось определить освещение ёлки: расчёт остановлен');
  const treeRadius=Math.min(...radii);
  const lit=(p,positions)=>Math.abs(p.x)+Math.abs(p.y)<=treeRadius||positions.some((v,i)=>pieces[i].kind==='lantern'&&near(p,v));
  const current=pieces.map(p=>({x:p.x,y:p.y}));
- function details(pos){
-  const values=[];
-  for(let i=0;i<pieces.length;i++){
-   const p=pieces[i],at=pos[i],neighbors=pieces.map((q,j)=>({q,j})).filter(({j})=>j!==i&&near(at,pos[j]));
+ function details(pos,extra=null){
+  const all=extra?[...pieces,extra]:pieces,values=[];
+  for(let i=0;i<all.length;i++){
+   const p=all[i],at=pos[i],neighbors=all.map((q,j)=>({q,j})).filter(({j})=>j!==i&&near(at,pos[j]));
    const cabins=neighbors.filter(x=>x.q.kind==='cabin'),bakeries=neighbors.filter(x=>x.q.kind==='bakery').length;
    const has=kind=>neighbors.some(x=>x.q.kind===kind), person=name=>cabins.some(x=>x.q.resident===name);
    let granted=false;
@@ -38,9 +39,10 @@ function prepare(island){
     case 'tailor':granted=person('toymaker');break;
     case 'cat':granted=(person('baker')||person('fisherman'))&&!has('rink');break;
     case 'gardener':granted=cabins.length===0;break;
+    case 'fisherman':granted=at.x===bounds.minX||at.x===bounds.maxX||at.y===bounds.minY||at.y===bounds.maxY;break;
    }
    const factor=p.kind==='cabin'?(1+.35*bakeries)*(granted?2:1):p.kind==='rink'?Math.pow(new Set(neighbors.map(n=>n.q.kind).filter(k=>k!=='lantern'&&k!=='rink')).size,2):0;
-   values.push({granted,factor,lit:lit(at,pos)});
+   values.push({granted,factor,lit:Math.abs(at.x)+Math.abs(at.y)<=treeRadius||pos.some((v,j)=>all[j].kind==='lantern'&&near(at,v))});
   }
   return values;
  }
@@ -55,14 +57,28 @@ function prepare(island){
  const treeRate=Number(island.tree?.rate)||0;
  const calculated=treeRate+pieces.reduce((s,p)=>s+(Number(p.rate)||0),0);
  if(Math.abs(calculated-island.rate)>Math.max(.05,island.rate*1e-6))throw Error('Суммарное тепло не совпало с ответом игры: автоматический расчёт отключён');
- function score(pos){
-  const d=details(pos);let total=treeRate;
-  for(let i=0;i<pieces.length;i++){if(pieces[i].kind!=='lantern'&&!d[i].lit)return -Infinity;total+=bases[i]*d[i].factor}
-  return total;
+ function evaluate(pos){
+  const d=details(pos);let rate=treeRate,wishes=0;
+  for(let i=0;i<pieces.length;i++){if(pieces[i].kind!=='lantern'&&!d[i].lit)return {rate:-Infinity,wishes:0};rate+=bases[i]*d[i].factor;if(pieces[i].kind==='cabin'&&d[i].granted)wishes++;}
+  return {rate,wishes};
  }
+ const score=pos=>evaluate(pos).rate;
  const expectedRate=score(current);
  if(!Number.isFinite(expectedRate)||Math.abs(expectedRate-island.rate)>Math.max(.05,island.rate*1e-6))throw Error('Модель не воспроизводит выработку острова: автоматический расчёт отключён');
- return {pieces,plots,current,lit,score,treeRadius};
+ function virtual(kind,resident,at){
+  if(!knownKinds.has(kind)||(kind==='cabin'&&!knownResidents.has(resident)))return null;
+  if(!plots.some(p=>key(p)===key(at))||current.some(p=>key(p)===key(at)))return null;
+  const extra={kind,resident:resident||null},pos=[...current,at],d=details(pos,extra);
+  if((kind!=='lantern'&&!lit(at,current))||pieces.some((p,i)=>p.kind!=='lantern'&&!d[i].lit))return null;
+  let rate=treeRate;for(let i=0;i<pieces.length;i++)rate+=bases[i]*d[i].factor;
+  if(kind==='rink')rate+=7*d[pieces.length].factor;
+  const currentWishes=pieces.reduce((sum,p,i)=>sum+(p.kind==='cabin'&&initialDetails[i].granted?1:0),0);
+  const wishes=pieces.reduce((sum,p,i)=>sum+(p.kind==='cabin'&&d[i].granted?1:0),0)+(kind==='cabin'&&d[pieces.length].granted?1:0);
+  const preserve=pieces.every((p,i)=>p.kind!=='cabin'||!initialDetails[i].granted||d[i].granted);
+  const litFree=plots.filter(cell=>!pos.some(p=>key(p)===key(cell))&&(Math.abs(cell.x)+Math.abs(cell.y)<=treeRadius||pos.some((v,j)=>(j===pieces.length?kind:pieces[j].kind)==='lantern'&&near(cell,v)))).length;
+  return {rate,wishes,currentWishes,preserve,ownGranted:kind==='cabin'?d[pieces.length].granted:true,ownFactor:d[pieces.length].factor,litFree};
+ }
+ return {pieces,plots,current,lit,score,evaluate,details,bases,virtual,treeRadius};
 }
 function planMoves(model,target){
  const pos=model.current.map(p=>({...p})), moves=[], seen=new Set();
@@ -85,20 +101,21 @@ function planMoves(model,target){
  }
  return null;
 }
-function optimize(island,{iterations=120000,seed=912734}={}){
- const m=prepare(island), current=m.score(m.current);let best=current,bestPos=m.current.map(p=>({...p})),state=seed>>>0;
+function optimize(island,{iterations=120000,seed=912734,prioritizeWishes=true}={}){
+ const m=prepare(island),current=m.score(m.current),weight=Math.max(1e9,current*1000),wishCount=pos=>m.evaluate(pos).wishes,fitness=pos=>{const result=m.evaluate(pos);return Number.isFinite(result.rate)?result.rate+(prioritizeWishes?weight*result.wishes:0):-Infinity};
+ let best=current,bestFitness=fitness(m.current),bestPos=m.current.map(p=>({...p})),state=seed>>>0;
  const rnd=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
- let pos=bestPos.map(p=>({...p})),value=current;
+ let pos=bestPos.map(p=>({...p})),value=bestFitness;
  for(let it=0;it<iterations;it++){
-  if(it && it%20000===0){pos=bestPos.map(p=>({...p}));value=best}
+  if(it && it%20000===0){pos=bestPos.map(p=>({...p}));value=bestFitness}
   const i=Math.floor(rnd()*pos.length),to=m.plots[Math.floor(rnd()*m.plots.length)];if(!to)break;
   const j=pos.findIndex(p=>key(p)===key(to));if(j===i)continue;
   const old=pos[i];pos[i]=to;if(j>=0)pos[j]=old;
-  const next=m.score(pos),temperature=Math.max(.15,35*(1-(it%20000)/20000));
-  if(Number.isFinite(next)&&(next>=value||rnd()<Math.exp((next-value)/temperature))){value=next;if(next>best+1e-7){const candidate=planMoves(m,pos);if(candidate){best=next;bestPos=pos.map(p=>({...p}))}}}
+  const next=fitness(pos),temperature=Math.max(.15,35*(1-(it%20000)/20000));
+  if(Number.isFinite(next)&&(next>=value||rnd()<Math.exp((next-value)/temperature))){value=next;if(next>bestFitness+1e-7){const candidate=planMoves(m,pos);if(candidate){bestFitness=next;best=m.score(pos);bestPos=pos.map(p=>({...p}))}}}
   else{pos[i]=old;if(j>=0)pos[j]=to}
  }
  const moves=planMoves(m,bestPos)||[];
- return {currentRate:current,estimatedRate:best,improvement:best-current,moves,positions:bestPos,iterations,treeRadius:m.treeRadius,approximate:true};
+ return {currentRate:current,estimatedRate:best,improvement:best-current,moves,positions:bestPos,iterations,treeRadius:m.treeRadius,wishesBefore:wishCount(m.current),wishesAfter:wishCount(bestPos),approximate:true};
 }
-module.exports={prepare,optimize,planMoves};
+module.exports={prepare,optimize,planMoves,supportsResident:name=>knownResidents.has(name)};

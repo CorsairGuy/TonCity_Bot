@@ -39,3 +39,11 @@ Thumbs.db
 
 # кэш Python (scripts/night)
 __pycache__/
+
+# Состояние автоматизации ивентового острова
+config/long-night-auto-state.json
+config/long-night-auto-state.json.tmp
+
+# История подарков пользователей
+config/long-night-gift-history.json
+config/long-night-gift-history.json.tmp

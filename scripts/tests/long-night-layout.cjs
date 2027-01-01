@@ -16,4 +16,12 @@ assert.throws(()=>prepare({...island,pieces:island.pieces.map((p,i)=>i===0?{...p
 assert.throws(()=>prepare({...island,rate:999}),/не совпало/);
 const changedMechanics={...island,rate:island.rate+1,pieces:island.pieces.map(p=>p.kind==='bakery'?{...p,rate:1}:p)};
 assert.throws(()=>prepare(changedMechanics),/не воспроизводит выработку/);
+// Симуляция постройки учитывает её влияние на существующие здания и желания.
+const bakeryCandidate=m.virtual('bakery',null,{x:-1,y:-1});assert(bakeryCandidate&&bakeryCandidate.rate>m.score(m.current));
+assert.equal(m.virtual('unverified',null,{x:-1,y:-1}),null);assert.equal(m.virtual('bakery',null,{x:-2,y:0}),null);
+// Рыбак получает желание на внешней кромке, но не у внутреннего пруда.
+const shoreBoard=board.map(c=>({...c,lit:true}));
+const fisherman={running:true,day:5,fire:1,tree:{rate:14},board:shoreBoard,pieces:[{kind:'cabin',resident:'fisherman',level:5,x:-3,y:1,lit:true,granted:true,rate:112}],rate:126};
+const fm=prepare(fisherman);assert.equal(fm.score([{x:-3,y:1}]),126);assert.equal(fm.score([{x:-2,y:0}]),70);assert.equal(fm.score([{x:1,y:3}]),126);
+assert.throws(()=>prepare({...fisherman,pieces:[{...fisherman.pieces[0],granted:false}]}),/не совпали/);
 console.log('PASS: поиск улучшает тепло, план состоит из допустимых ходов, неподтверждённые механики и неверные данные блокируются');

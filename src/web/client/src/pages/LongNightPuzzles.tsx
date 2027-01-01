@@ -13,14 +13,14 @@ async function request(url:string,init?:RequestInit){const r=await fetch(url,ini
 export function LongNightPuzzles(){
  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState<number|null>(null),[bulk,setBulk]=useState(false),[error,setError]=useState('');
  const generation=useRef(0);
- const load=useCallback(async()=>{
+ const load=useCallback(async(force=false)=>{
   const run=++generation.current;setLoading(true);setError('');
   try{
    const a=await api.accounts();if(!a.ok)throw Error('Не удалось получить аккаунты');
    const accounts=a.accounts.filter(x=>x.hasToken);if(run!==generation.current)return;
    setRows(accounts.map(x=>({id:x.id,name:x.name,loading:true})));let next=0;
    async function worker(){while(run===generation.current){const i=next++;if(i>=accounts.length)return;const acc=accounts[i];
-    try{const j=await request(`/api/long-night/${acc.id}/puzzles`);if(run===generation.current)setRows(prev=>prev.map(x=>x.id===acc.id?{...x,loading:false,data:j.data,rewards:j.rewards}:x));}
+    try{const j=await request(`/api/long-night/${acc.id}/puzzles${force?'?force=1':''}`);if(run===generation.current)setRows(prev=>prev.map(x=>x.id===acc.id?{...x,loading:false,data:j.data,rewards:j.rewards}:x));}
     catch(e){if(run===generation.current)setRows(prev=>prev.map(x=>x.id===acc.id?{...x,loading:false,error:String(e)}:x));}
    }}
    await Promise.all(Array.from({length:Math.min(4,accounts.length)},()=>worker()));
@@ -45,7 +45,7 @@ export function LongNightPuzzles(){
   }catch(e){setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:String(e)}:x));}
   finally{setBusy(null);}
  }
- return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button variant="primary" leadingVisual={GiftIcon} loading={bulk} disabled={bulk||loading||busy!==null||eligible.length===0} onClick={()=>void solveAll()}>Сыграть все ({eligible.length})</Button><Button leadingVisual={SyncIcon} onClick={()=>void load()} disabled={loading||bulk||busy!==null}>Обновить</Button></Box>
+ return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button variant="primary" leadingVisual={GiftIcon} loading={bulk} disabled={bulk||loading||busy!==null||eligible.length===0} onClick={()=>void solveAll()}>Сыграть все ({eligible.length})</Button><Button leadingVisual={SyncIcon} onClick={()=>void load(true)} disabled={loading||bulk||busy!==null}>Обновить</Button></Box>
   {error&&<Flash variant="danger" sx={{mb:3}}>{error}</Flash>}{loading&&!rows.length&&<Spinner/>}{!loading&&!rows.length&&!error&&<Text>Нет аккаунтов с токенами</Text>}
   {rows.map(row=><Box key={row.id} sx={{border:'1px solid',borderColor:'border.default',borderRadius:2,mb:3}}>
    <Box sx={{display:'flex',gap:2,p:3,bg:'canvas.subtle',borderBottom:'1px solid',borderColor:'border.default'}}><Text sx={{fontWeight:'bold',flex:1}}>{row.name}</Text>{row.data&&<Label>День {row.data.day}</Label>}</Box>
