@@ -2,6 +2,7 @@ import {useCallback,useEffect,useRef,useState} from 'react';
 import {Box,Button,Flash,Heading,Label,Spinner,Text} from '@primer/react';
 import {GiftIcon,SyncIcon} from '@primer/octicons-react';
 import {api} from '../api';
+import {resyncEvent} from '../longNightResync';
 
 type Kind='skating'|'sleigh';
 type Game={solved:boolean;perfect:boolean;fewest:number;reward?:{solved?:number;perfect?:number}};
@@ -29,11 +30,12 @@ export function LongNightPuzzles(){
  },[]);
  useEffect(()=>{void load();return()=>{generation.current++}},[load]);
  const eligible=rows.filter(row=>!row.loading&&row.data&&games.some(({kind})=>{const game=row.data?.[kind];return game&&!game.solved&&!game.perfect}));
+ async function recover(id:number,e:unknown){setRows(prev=>prev.map(x=>x.id===id?{...x,data:undefined,loading:true,error:'Перечитываем головоломки…'}:x));try{const j=await resyncEvent(id,'puzzles');setRows(prev=>prev.map(x=>x.id===id?{...x,data:j.data,rewards:j.rewards,loading:false,error:`${String(e)} · состояние обновлено, проверьте результат`}:x));}catch{setRows(prev=>prev.map(x=>x.id===id?{...x,loading:false,error:'Игра не отвечает, результат не подтверждён. Нажмите «Обновить».'}:x));}}
  async function solveAll(){
   if(bulk||busy!==null||loading||!eligible.length)return;setBulk(true);
   try{for(const row of eligible){let data=row.data;for(const {kind} of games){const game=data?.[kind];if(!game||game.solved||game.perfect)continue;
    try{const j=await request(`/api/long-night/${row.id}/puzzles/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});data=j.data;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data,rewards:j.rewards,error:undefined,notice:j.already?'Уже решено идеально':`Получено: ${j.earned??'—'} снежинок`}:x));}
-   catch(e){setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:String(e)}:x));break;}
+   catch(e){await recover(row.id,e);break;}
   }}}finally{setBulk(false);}
  }
  async function solve(row:Row,kind:Kind){
@@ -42,7 +44,7 @@ export function LongNightPuzzles(){
   try{
    const j=await request(`/api/long-night/${row.id}/puzzles/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
    setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data,rewards:j.rewards,notice:j.already?'Уже решено идеально':`Получено: ${j.earned??'—'} снежинок${j.cacheError?' (не удалось сохранить результат)':''}`} :x));
-  }catch(e){setRows(prev=>prev.map(x=>x.id===row.id?{...x,error:String(e)}:x));}
+  }catch(e){await recover(row.id,e);}
   finally{setBusy(null);}
  }
  return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button variant="primary" leadingVisual={GiftIcon} loading={bulk} disabled={bulk||loading||busy!==null||eligible.length===0} onClick={()=>void solveAll()}>Сыграть все ({eligible.length})</Button><Button leadingVisual={SyncIcon} onClick={()=>void load(true)} disabled={loading||bulk||busy!==null}>Обновить</Button></Box>

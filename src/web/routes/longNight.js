@@ -154,7 +154,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
             const result=await collectAccount(api,section,unique);
             const claims=Object.fromEntries(['tasks','rewards'].map(s=>[s,availableClaims(result.data,s)]));
             results.push({id:acc.id,name:acc.name,ok:true,...result,claims});
-          }catch(e){results.push({id:acc.id,name:acc.name,ok:false,collected:e.collected||0,error:midErr(e)});}
+          }catch(e){let data=null,claims;try{const api=await makeApiForAccount(acc.id);data=await api.get(paths.event);claims=Object.fromEntries(['tasks','rewards'].map(s=>[s,availableClaims(data,s)]));}catch(_){}results.push({id:acc.id,name:acc.name,ok:false,collected:e.collected||0,error:midErr(e),data,claims});}
         }
         return results;
       });

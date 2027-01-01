@@ -529,5 +529,113 @@
       "w": 753,
       "h": 1499
     }
+  },
+  "ln_decor_firs": {
+    "atlas": "long-night/ln_decor_firs.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_fir": {
+    "atlas": "long-night/ln_decor_fir.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_feeder": {
+    "atlas": "long-night/ln_decor_feeder.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_fort": {
+    "atlas": "long-night/ln_decor_fort.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_snowlight__Fire": {
+    "atlas": "long-night/ln_decor_snowlight__Fire.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_snowman": {
+    "atlas": "long-night/ln_decor_snowman.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_snowlight": {
+    "atlas": "long-night/ln_decor_snowlight.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_sledge": {
+    "atlas": "long-night/ln_decor_sledge.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_bench": {
+    "atlas": "long-night/ln_decor_bench.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_fir__Lights": {
+    "atlas": "long-night/ln_decor_fir__Lights.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_campfire": {
+    "atlas": "long-night/ln_decor_campfire.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
+  },
+  "ln_decor_campfire__Fire": {
+    "atlas": "long-night/ln_decor_campfire__Fire.png",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "w": 753,
+      "h": 1299
+    }
   }
 }

@@ -3,6 +3,7 @@ import {Box,Button,Checkbox,Flash,Heading,Label,Select,Spinner,Text,TextInput} f
 import {Dialog} from '@primer/react/experimental';
 import {GiftIcon,SyncIcon} from '@primer/octicons-react';
 import {api} from '../api';
+import {resyncEvent} from '../longNightResync';
 import {availableGiftIds} from '../longNightGiftOpening';
 import {addRecipient,distributeRecipients,type Recipient} from '../longNightRecipients';
 import {useAsk} from '../hooks/useAsk';
@@ -20,7 +21,8 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
  const generation=useRef(0),catalog=useItemCatalog(),ask=useAsk();
  const load=useCallback(async(force=false)=>{const run=++generation.current;setLoading(true);setError('');setRecipients([]);setTargets({});setLookupResults([]);try{const a=await api.accounts();if(!a.ok)throw Error('Не удалось получить аккаунты');const accounts=a.accounts.filter(x=>x.hasToken);if(run!==generation.current)return;setRows(accounts.map(x=>({id:x.id,name:x.name,loading:true})));let next=0;async function worker(){while(run===generation.current){const i=next++;if(i>=accounts.length)return;const acc=accounts[i];try{const j=await request(`/api/long-night/${acc.id}/${section}${force?'?force=1':''}`);if(run===generation.current)setRows(p=>p.map(x=>x.id===acc.id?{...x,loading:false,data:j.data}:x));}catch(e){if(run===generation.current)setRows(p=>p.map(x=>x.id===acc.id?{...x,loading:false,error:String(e)}:x));}}}await Promise.all(Array.from({length:Math.min(4,accounts.length)},()=>worker()));}catch(e){if(run===generation.current)setError(String(e));}finally{if(run===generation.current)setLoading(false);}},[section]);
  useEffect(()=>{void load();return()=>{generation.current++}},[load]);
- async function act(row:Row,path:string,body:Obj,question?:string){if(busy!==null||bulk||question&&!await ask('Подтвердите действие',question))return;setBusy(row.id);setRows(p=>p.map(x=>x.id===row.id?{...x,error:undefined,notice:undefined}:x));try{const j=await request(`/api/long-night/${row.id}/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});setRows(p=>p.map(x=>x.id===row.id?{...x,data:j.data??undefined,notice:`Успешно${j.result?.snowflakes!=null?`: +${j.result.snowflakes} снежинок`:j.result?.amount!=null?`: ${j.result.crystals?'алмазы':ITEMS_BY_ID[Number(j.result.item_id)]?.name??catalogItemName(catalog.get(Number(j.result.item_id)))??'награда'} × ${j.result.amount}`:''}${!j.data?' · обновите данные':''}`} :x));}catch(e){setRows(p=>p.map(x=>x.id===row.id?{...x,error:String(e)}:x));}finally{setBusy(null);}}
+ async function act(row:Row,path:string,body:Obj,question?:string){if(busy!==null||bulk||question&&!await ask('Подтвердите действие',question))return;setBusy(row.id);setRows(p=>p.map(x=>x.id===row.id?{...x,error:undefined,notice:undefined}:x));try{const j=await request(`/api/long-night/${row.id}/${path}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});setRows(p=>p.map(x=>x.id===row.id?{...x,data:j.data??undefined,notice:`Успешно${j.result?.snowflakes!=null?`: +${j.result.snowflakes} снежинок`:j.result?.amount!=null?`: ${j.result.crystals?'алмазы':ITEMS_BY_ID[Number(j.result.item_id)]?.name??catalogItemName(catalog.get(Number(j.result.item_id)))??'награда'} × ${j.result.amount}`:''}${!j.data?' · обновите данные':''}`} :x));}catch(e){await recover(row.id,e);}finally{setBusy(null);}}
+ async function recover(id:number,e:unknown){setRows(p=>p.map(x=>x.id===id?{...x,data:undefined,loading:true,error:'Перечитываем состояние игры…'}:x));try{const j=await resyncEvent(id,section);setRows(p=>p.map(x=>x.id===id?{...x,data:j.data,loading:false,error:`${String(e)} · состояние обновлено, проверьте результат`}:x));}catch{setRows(p=>p.map(x=>x.id===id?{...x,loading:false,error:'Игра не отвечает, состояние не подтверждено. Нажмите «Обновить».'}:x));}}
  async function find(row:Row){if(bulk)return;setBusy(row.id);try{const j=await request(`/api/long-night/${row.id}/gift-players?search=${encodeURIComponent(search[row.id]||'')}`);setPlayers(p=>({...p,[row.id]:Array.isArray(j.data)?j.data:[]}));}catch(e){setRows(p=>p.map(x=>x.id===row.id?{...x,error:String(e)}:x));}finally{setBusy(null);}}
  const offerRows=rows.filter(row=>{const d=row.data,p=d?.offer?.price;return !!d?.day&&!!d.offer&&!d.offer.bought&&p&&!p.stars&&!p.nanotons&&(Number(p.coins)>0||Number(p.crystals)>0)});
  const claimRows=rows.filter(row=>(row.data?.steps||[]).some((step:Obj)=>!step.claimed&&(row.data?.bought??0)>=step.offers));
@@ -34,7 +36,7 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
   try{for(const row of selected){let data=row.data;try{if(mode==='buy'){const j=await request(`/api/long-night/${row.id}/offer-buy`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({day:data?.day,price:data?.offer?.price})});data=j.data;ok++;}
    else{const seen=new Set<number>();while(data){const step=(data.steps||[]).find((x:Obj)=>!x.claimed&&data!.bought>=x.offers&&!seen.has(x.offers));if(!step)break;seen.add(step.offers);const j=await request(`/api/long-night/${row.id}/offer-claim`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tier:step.offers})});data=j.data;ok++;}}
    setRows(prev=>prev.map(x=>x.id===row.id?{...x,data,error:undefined,notice:data?'Выполнено':'Выполнено; обновите данные'}:x));
-  }catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,error:`${String(e)} · обновите данные перед повтором`}:x));}}}finally{setBulk(false);setSummary(`Выполнено: ${ok}, ошибок: ${fail}`);}
+  }catch(e){fail++;await recover(row.id,e);}}}finally{setBulk(false);setSummary(`Выполнено: ${ok}, ошибок: ${fail}`);}
  }
  async function openAllGifts(){
   if(bulk||busy!==null||loading||!openCount)return;
@@ -44,7 +46,7 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
     const j=await request(`/api/long-night/${row.id}/gift-action`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'open',id})});opened++;accountOpened++;
     if(j.result?.amount!=null){const itemId=Number(j.result.item_id),name=j.result.crystals?'алмазы':ITEMS_BY_ID[itemId]?.name??catalogItemName(catalog.get(itemId))??(itemId?`предмет #${itemId}`:'награда');earned.push(`${name} × ${j.result.amount}`);}
     data=j.data??undefined;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data,error:undefined,notice:`Открыто: ${accountOpened}${earned.length?` · ${earned.join(', ')}`:''}${!data?' · обновите данные':''}`}:x));if(!data)break;
-   }}catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,error:`${String(e)} · обновите данные перед повтором`,notice:earned.length?`Получено: ${earned.join(', ')}`:x.notice}:x));}
+   }}catch(e){fail++;await recover(row.id,e);}
   }}finally{setBulk(false);setSummary(`Открыто подарков: ${opened}, ошибок аккаунтов: ${fail}`);}
  }
  const preferredAccounts=[{name:'Шабарова Алена',playerId:'2138539297'},{name:'Account #18',playerId:'7395744510'},{name:'Account #22',playerId:'7893878546'},{name:'Account #32',playerId:'7526612958'},{name:'Account #35',playerId:'7989552990'},{name:'DEPO Электроникс',playerId:'1051622958'},
@@ -79,7 +81,7 @@ export function LongNightActivities({section}:{section:'gifts'|'offers'}){
   if(!await ask('Отправить подарки',`Отправить ${plans.length} подарков выбранным аккаунтам?`))return;
   setGiftDialog(false);setBulk(true);setSummary('');let ok=0,fail=0;
   try{for(const {row,target} of plans){try{const own=target.accountId!=null;const j=await request(`/api/long-night/${row.id}/${own?'gift-own-account':'gift-player-give'}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(own?{target_account_id:target.accountId}:{id:target.playerId})});ok++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data??undefined,error:undefined,notice:`Подарок отправлен: ${target.name}${j.result?.snowflakes!=null?` · +${j.result.snowflakes} снежинок`:''}${!j.data?' · обновите данные':''}`}:x));}
-   catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,error:`${String(e)} · обновите данные перед повтором`}:x));}}
+   catch(e){fail++;await recover(row.id,e);}}
   }finally{setBulk(false);setSummary(`Отправлено: ${ok}, ошибок: ${fail}`);}
  }
  const rewards=(v:unknown)=>Array.isArray(v)?<Box sx={{display:'flex',gap:2,flexWrap:'wrap'}}>{v.map((r:Obj,i:number)=>{const id=Number(r.item_id),meta=ITEMS_BY_ID[id],name=meta?.name??catalogItemName(catalog.get(id))??(id?`Предмет #${id}`:String(r.name??r.type??'Награда')),src=meta?itemImgSrc(meta.tag):catalogItemImg(id,catalog.get(id));return <Label key={i}>{src&&<img src={src} alt="" style={{width:20,height:20,verticalAlign:'middle',objectFit:'contain',marginRight:4}}/>}{name} × {r.amount??r.count??1}</Label>})}</Box>:null;

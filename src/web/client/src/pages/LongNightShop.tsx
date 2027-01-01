@@ -3,6 +3,7 @@ import {Box,Button,Checkbox,Flash,Heading,Label,Spinner,Text} from '@primer/reac
 import {Dialog} from '@primer/react/experimental';
 import {SyncIcon,PackageIcon} from '@primer/octicons-react';
 import {api} from '../api';
+import {resyncEvent} from '../longNightResync';
 import {useAsk} from '../hooks/useAsk';
 import {useItemCatalog,itemName} from '../hooks/useItemCatalog';
 import {ItemThumb} from '../components/ItemThumb';
@@ -30,7 +31,7 @@ export function LongNightShop(){
   const price=plans.reduce((n,p)=>n+p.amount*p.offer.price,0);if(!await ask('Подтвердите покупку',`Купить ${plans.reduce((n,p)=>n+p.amount,0)} шт. на ${plans.length} аккаунтах за ${fmt(price)} снежинок?`))return;
   setSelectionTouched(true);setBusy(true);setSummary('');let ok=0,fail=0;
   try{for(const {row,offer,amount} of plans){try{const purchase=await request(`/api/long-night/${row.id}/buy`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({offer:offer.id,amount,expected_price:offer.price})});ok++;let fresh:Shop|undefined;try{fresh=(await request(`/api/long-night/${row.id}/shop?force=1`)).data;}catch{}setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:fresh,error:undefined,notice:`Куплено: ${amount}${purchase.resynced?' · подтверждено повторной проверкой':''}${fresh?'':' · обновите данные'}`}:x));setChosen(prev=>prev.filter(id=>id!==row.id));}
-   catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,error:`${String(e)} · обновите данные перед повтором`}:x));setChosen(prev=>prev.filter(id=>id!==row.id));}}
+   catch(e){fail++;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:undefined,loading:true,error:'Перечитываем магазин…'}:x));try{const j=await resyncEvent(row.id,'shop');setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data,loading:false,error:`${String(e)} · состояние обновлено, проверьте покупку`}:x));}catch{setRows(prev=>prev.map(x=>x.id===row.id?{...x,loading:false,error:'Игра не отвечает, покупка не подтверждена. Нажмите «Обновить».'}:x));}setChosen(prev=>prev.filter(id=>id!==row.id));}}
   }finally{setBusy(false);setSummary(`Покупок: ${ok} · ошибок: ${fail}`);}
  }
  return <Box sx={{p:3}}><Box sx={{display:'flex',gap:2,alignItems:'center',mb:3}}><Heading sx={{flex:1}}>Магазин «Долгой ночи»</Heading><Button leadingVisual={SyncIcon} disabled={loading||busy} onClick={()=>void load(true)}>Обновить</Button></Box>{error&&<Flash variant="danger" sx={{mb:2}}>{error}</Flash>}{summary&&!open&&<Flash sx={{mb:2}}>{summary}</Flash>}{loading&&!offers.length&&<Spinner/>}{!loading&&!rows.length&&!error&&<Text>Нет аккаунтов с токенами</Text>}{!loading&&rows.some(r=>r.error)&&<Flash variant="warning" sx={{mb:2}}>Некоторые аккаунты не загрузились. Их ошибки показаны в окне товара.</Flash>}

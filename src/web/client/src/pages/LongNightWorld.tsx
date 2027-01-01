@@ -47,8 +47,13 @@ export function LongNightWorld(){
      if(p.ground==='rock')extras.push({x:p.x,y:p.y,kind:`rocks${rock++%3+1}`});
      if(p.ground==='santa')extras.push({x:p.x,y:p.y,kind:data.santa?.day!=null&&Number(data.day)>=data.santa.day?'cabin_santa':'cabin_santa_locked'});
    }
-   const pond=(data.board||[]).filter(p=>p.ground==='pond');
+   const pond=(data.board||[]).filter(p=>p.ground==='pond').sort((a,b)=>a.x-b.x||a.y-b.y);
    if(pond.length===2&&!occupied.has(`${pond[0].x}_${pond[0].y}`))extras.push({x:pond[0].x,y:pond[0].y,kind:pond[0].y===pond[1].y?'pond_x':'pond_y'});
+   // Та же детерминированная расстановка свободного декора, что и в игре.
+   const free=(data.board||[]).filter(p=>p.ground==='plot'&&!occupied.has(`${p.x}_${p.y}`));
+   const placed:{x:number;y:number}[]=[],names=['campfire','snowman','fir','feeder','sledge','firs','bench','snowlight','fort'];
+   const rank=(index:number,p:{x:number;y:number})=>{const n=Math.sin((p.x+7)*12.9898+(p.y+7)*78.233+index*37.719)*43758.5453;return n-Math.floor(n)};
+   names.slice(0,Math.floor(free.length/2)).forEach((name,index)=>{const options=free.filter(p=>!placed.some(q=>q.x===p.x&&q.y===p.y)).sort((a,b)=>rank(index,a)-rank(index,b));const p=options.find(p=>placed.every(q=>Math.max(Math.abs(q.x-p.x),Math.abs(q.y-p.y))>1))||options[0];if(p){placed.push(p);extras.push({x:p.x,y:p.y,kind:`decor_${name}`})}});
    if(data.tree&&!occupied.has('0_0')&&!extras.some(p=>p.x===0&&p.y===0))extras.push({x:0,y:0,kind:'great_tree'});
    return [...(data.pieces||[]),...extras].filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)).map(p=>{
      const sprite=p.kind==='great_tree'?`great_tree_lit_${Number(data.fire)>=8?3:Number(data.fire)>=4?2:Number(data.fire)>=1?1:0}`:p.kind==='cabin'?`cabin_${p.resident}`:({rink:'b_rink',bandstand:'b_bandstand',workshop:'b_workshop',belfry:'b_belfry',observatory:'b_observatory'} as Record<string,string>)[p.kind]||p.kind;

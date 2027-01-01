@@ -529,6 +529,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
   // s.bmap, уже реф) обновлялся верно. Тот же паттерн уже эталонно применён в MapEditor.tsx, где
   // здания вообще хранятся только в реф-поле, а не как проп.
   state.current.blist = buildings;
+  const worldRef = useRef(world); worldRef.current = world;
   state.current.cityAt = world?.cityAt ?? null;
   state.current.regions = world?.regions ?? [];
   const camRef = useRef(camera);
@@ -703,7 +704,7 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
   const newPart = (sig: string): Part => ({ sig, items: [], want: [], itemBox: new Map(), lampGlows: [], spill: [], roadCells: [], nextEnd: Infinity, box: null });
 
   function buildDrawList() {
-    const s = state.current;
+    const s = state.current, world = worldRef.current;
     const nowMs = Date.now();
     // клетки под большими деревьями леса — фонарей там нет. Спрайт 2×2 стоит низом на клетке x+1,y
     // (см. env.big ниже), то есть занимает x..x+1 и y-1..y; дорога рядом с лесом сюда не попадает
@@ -777,12 +778,13 @@ export function CityActionsCanvas({ district = 'main', buildings, type, mapKey, 
           ? TW * (spriteId.startsWith('ln_pond_') ? 753 / 376.5 : 565 / 1.5 / 376.5)
           : TW * RS;
         const dh = sp ? sp.frame.h * dw / 753 : TH;
-        const dx = sx - (dw - TW) / 2, dy = sy + TH - dh;
+        const pondShift = spriteId === 'ln_pond_x' ? TW/4 : spriteId === 'ln_pond_y' ? -TW/4 : 0;
+        const dx = sx - (dw - TW) / 2 + pondShift, dy = sy + TH - dh + (pondShift ? TH/4 : 0);
         want.push([spriteId, dw]);
         const key = `${gx}_${gy}`;
         // Ночные окна и огни острова — отдельный прозрачный слой поверх тонированного здания.
         const treeLight = spriteId.match(/^ln_great_tree_lit_([0-3])$/);
-        const suffix = spriteId === 'ln_lantern' ? '__Glow' : spriteId === 'ln_bakery' ? '__Fire' :
+        const suffix = spriteId === 'ln_lantern' ? '__Glow' : spriteId === 'ln_bakery' || spriteId === 'ln_decor_campfire' || spriteId === 'ln_decor_snowlight' ? '__Fire' : spriteId === 'ln_decor_fir' ? '__Lights' :
           spriteId === 'ln_b_rink' || spriteId === 'ln_b_bandstand' ? '__Lights' : '__Windows';
         const eventLight = world?.kind === 'long-night' && (treeLight || spriteId === 'ln_lantern' || world.litCells?.has(key))
           ? (treeLight ? `ln_great_tree_glow_${treeLight[1]}` : `${spriteId}${suffix}`) : '';
