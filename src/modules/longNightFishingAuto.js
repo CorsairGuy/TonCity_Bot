@@ -54,7 +54,9 @@ async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()
    continue;
   }
   state=result;steps++;if(choice.action==='cast'){casts++;spent+=Number(before.price)||0;}if(choice.action==='keep')kept++;
-  if(choice.action==='keep'||result.result?.outcome==='snapped'){const prize=result.result?.catch??(choice.action==='keep'?before.hook?.catch:null);if(prize)rewards.push({catch:prize,depth:before.hook?.depth??null,outcome:result.result?.outcome??'kept',targetDepth:choice.action==='keep'&&!!choice.targetDepth,targetReward:choice.action==='keep'&&!!choice.targetReward,targetRewardKey:choice.action==='keep'?choice.targetRewardKey:null});}
+  // В игре результат, отличный от bite и snapped, уже выдан в ответе: keep не нужен.
+  const outcome=result.result?.outcome,landed=!result.hook&&!!outcome&&outcome!=='bite'&&outcome!=='snapped',depth=choice.action==='deeper'&&landed?(before.hook?.depth??0)+1:choice.action==='cast'&&landed?1:before.hook?.depth??null;
+  if(choice.action==='keep'||(outcome==='snapped'&&!result.hook)||landed){const prize=result.result?.catch??(choice.action==='keep'?before.hook?.catch:null);if(prize){const targetDepth=landed&&depth!=null&&options.depths.includes(depth),key=catchKey(prize),scoped=`${depth}:${key}`,rewardKey=landed?(options.rewards.includes(scoped)?scoped:options.rewards.includes(key)?key:null):null;rewards.push({catch:prize,depth,outcome:outcome??'kept',targetDepth:choice.action==='keep'?!!choice.targetDepth:!!targetDepth,targetReward:choice.action==='keep'?!!choice.targetReward:!!rewardKey&&!targetDepth,targetRewardKey:choice.action==='keep'?choice.targetRewardKey:targetDepth?null:rewardKey});if(landed&&choice.action!=='keep')kept++;}}
   onUpdate({state,spent,casts,kept,steps,rewards:[...rewards]});
  }
  return{state,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Достигнут предел действий за один запуск'};
