@@ -212,8 +212,7 @@ async function longNightCollectLoop(){
     await sleep(4*60*60*1000);
     for(const {api,account} of accountLoops.listClients()){
       try{
-        const island=await api.get('/long-night/island');
-        if(Number(island?.stored)>0)await api.post('/long-night/island/collect',{});
+        await require('./modules/longNightCollect').collectIsland(api,account.id);
       }catch(e){logger.warn(`[${account.name}] [long-night] сбор: ${e.message}`);}
     }
   }
