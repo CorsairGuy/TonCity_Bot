@@ -37,6 +37,16 @@ async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()
   return{state:observed,applied:false};
  }
  const initial=await readState();state=initial.state;if(!state)return{state:null,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Не удалось прочитать состояние рыбалки после повторных попыток',uncertain:!cancelled()};
+ function recordResult(before,choice,response,{fromRead=false}={}){
+  const payload=response?.result,changedResult=!fromRead||JSON.stringify(payload??null)!==JSON.stringify(before.result??null);
+  const outcome=changedResult?payload?.outcome:undefined,landed=!response?.hook&&!!payload&&changedResult&&outcome!=='bite'&&outcome!=='snapped';
+  const depth=choice.action==='deeper'&&landed?(before.hook?.depth??0)+1:choice.action==='cast'&&landed?1:before.hook?.depth??null;
+  if(choice.action!=='keep'&&!(outcome==='snapped'&&!response?.hook)&&!landed)return;
+  const prize=(changedResult?payload?.catch:null)??(choice.action==='keep'?before.hook?.catch:null);if(!prize)return;
+  const targetDepth=landed&&depth!=null&&options.depths.includes(depth),key=catchKey(prize),scoped=`${depth}:${key}`,rewardKey=landed?(options.rewards.includes(scoped)?scoped:options.rewards.includes(key)?key:null):null;
+  rewards.push({catch:prize,depth,outcome:outcome??'kept',targetDepth:choice.action==='keep'?!!choice.targetDepth:!!targetDepth,targetReward:choice.action==='keep'?!!choice.targetReward:!!rewardKey&&!targetDepth,targetRewardKey:choice.action==='keep'?choice.targetRewardKey:targetDepth?null:rewardKey});
+  if(landed&&choice.action!=='keep')kept++;
+ }
  const castQuota=Number.isInteger(state?.casts_left)?Math.max(0,state.casts_left):0,maxSteps=(castQuota+1)*((state?.depths?.length||0)+2)+5,resetSeconds=typeof state?.ends_in_seconds==='number'?state.ends_in_seconds:NaN,resetAt=Number.isFinite(resetSeconds)&&resetSeconds>=0?Date.now()+resetSeconds*1000:Infinity;
  while(!cancelled()&&steps<maxSteps){
   if(!Array.isArray(state?.depths)||options.depths.some(depth=>depth>state.depths.length))return{state,spent,casts,kept,steps,rewards,reason:'Выбранная глубина отсутствует в данных игры; проверьте состояние аккаунта'};
@@ -49,14 +59,13 @@ async function runAutomaticFishing(api,settings,{cancelled=()=>false,onUpdate=()
    onUpdate({state:before,spent,casts,kept,steps,rewards:[...rewards],reason:'Ответ не получен; перечитываем состояние игры…'});
    const synced=await readState(before,choice.action);
    if(!synced.applied)return{state:synced.state,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Результат действия не подтверждён после повторного чтения; автоматическая отправка остановлена до проверки состояния',uncertain:!cancelled()};
-   state=synced.state;steps++;if(choice.action==='cast'){spent+=Number(before.price)||0;casts++;}if(choice.action==='keep'){kept++;if(before.hook?.catch)rewards.push({catch:before.hook.catch,depth:before.hook.depth,outcome:'kept',targetDepth:!!choice.targetDepth,targetReward:!!choice.targetReward,targetRewardKey:choice.targetRewardKey??null});}
+   state=synced.state;steps++;if(choice.action==='cast'){spent+=Number(before.price)||0;casts++;}if(choice.action==='keep')kept++;recordResult(before,choice,result?.result?{...state,result:result.result}:state,{fromRead:!result?.result});
    onUpdate({state,spent,casts,kept,steps,rewards:[...rewards],reason:'Состояние восстановлено; авторыбалка продолжается'});
    continue;
   }
   state=result;steps++;if(choice.action==='cast'){casts++;spent+=Number(before.price)||0;}if(choice.action==='keep')kept++;
   // В игре результат, отличный от bite и snapped, уже выдан в ответе: keep не нужен.
-  const outcome=result.result?.outcome,landed=!result.hook&&!!outcome&&outcome!=='bite'&&outcome!=='snapped',depth=choice.action==='deeper'&&landed?(before.hook?.depth??0)+1:choice.action==='cast'&&landed?1:before.hook?.depth??null;
-  if(choice.action==='keep'||(outcome==='snapped'&&!result.hook)||landed){const prize=result.result?.catch??(choice.action==='keep'?before.hook?.catch:null);if(prize){const targetDepth=landed&&depth!=null&&options.depths.includes(depth),key=catchKey(prize),scoped=`${depth}:${key}`,rewardKey=landed?(options.rewards.includes(scoped)?scoped:options.rewards.includes(key)?key:null):null;rewards.push({catch:prize,depth,outcome:outcome??'kept',targetDepth:choice.action==='keep'?!!choice.targetDepth:!!targetDepth,targetReward:choice.action==='keep'?!!choice.targetReward:!!rewardKey&&!targetDepth,targetRewardKey:choice.action==='keep'?choice.targetRewardKey:targetDepth?null:rewardKey});if(landed&&choice.action!=='keep')kept++;}}
+  recordResult(before,choice,result);
   onUpdate({state,spent,casts,kept,steps,rewards:[...rewards]});
  }
  return{state,spent,casts,kept,steps,rewards,reason:cancelled()?'Остановлено пользователем':'Достигнут предел действий за один запуск'};
