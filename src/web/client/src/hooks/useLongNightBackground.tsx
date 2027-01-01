@@ -1,0 +1,21 @@
+import {useEffect,useRef,useState} from 'react';
+import {Box,Button,Flash,Text} from '@primer/react';
+import {ITEMS_BY_ID} from '../utils';
+export type BackgroundStep={action:string;body:Record<string,unknown>};
+export type BackgroundPlan={id:number;steps:BackgroundStep[]};
+type Result={action:string;result?:{item_id?:number;amount?:number;crystals?:boolean;snowflakes?:number}|null;earned?:number|null;resynced?:boolean};
+type JobRow={id:number;name:string;status:string;completed:number;total:number;error?:string;resynced?:boolean;results:Result[]};
+export type BackgroundJob={id:number;section:string;running:boolean;cancelled:boolean;rows:JobRow[];error?:string};
+async function request(url:string,init?:RequestInit){const r=await fetch(url,init),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||`HTTP ${r.status}`);return j;}
+export function useLongNightBackground(section:string,onComplete:()=>void){
+ const [job,setJob]=useState<BackgroundJob|null>(null),[starting,setStarting]=useState(false),[error,setError]=useState('');const active=useRef(false),lastId=useRef<number|null>(null),onCompleteRef=useRef(onComplete);onCompleteRef.current=onComplete;
+ useEffect(()=>{active.current=false;lastId.current=null;setJob(null)},[section]);
+ useEffect(()=>{let alive=true;async function poll(){try{const j=await request(`/api/long-night/background/status?section=${encodeURIComponent(section)}`);if(!alive)return;const next=j.job as BackgroundJob|null;if(next&&lastId.current!==null&&next.id<lastId.current)return;if(next?.id!==lastId.current){lastId.current=next?.id??null;active.current=false}const completed=!!next&&!next.running&&active.current;active.current=!!next?.running;setJob(next);if(completed)onCompleteRef.current();}catch{}}void poll();const timer=setInterval(poll,job?.running?2000:15000);return()=>{alive=false;clearInterval(timer)}},[section,job?.running]);
+ async function start(plans:BackgroundPlan[]){setStarting(true);setError('');try{const j=await request('/api/long-night/background/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({section,plans})});lastId.current=j.job.id;active.current=true;setJob(j.job);return true;}catch(e){setError(String(e));return false;}finally{setStarting(false)}}
+ async function stop(){try{const j=await request('/api/long-night/background/stop',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({section})});setJob(j.job);}catch(e){setError(String(e))}}
+ return{job,busy:starting||!!job?.running,error,start,stop};
+}
+export function LongNightBackgroundStatus({job,error,stop}:{job:BackgroundJob|null;error:string;stop:()=>void}){
+ if(!job&&!error)return null;const rows=job?.rows||[],done=rows.filter(r=>r.status==='done').length,failed=rows.filter(r=>r.status==='error').length,steps=rows.reduce((n,r)=>n+r.completed,0);
+ return <Box sx={{mb:3}}>{error&&<Flash variant="danger" sx={{mb:2}}>{error}</Flash>}{job&&<Box sx={{p:3,bg:'canvas.subtle',borderRadius:2}}><Box sx={{display:'flex',gap:2,alignItems:'center'}}><Text sx={{fontWeight:'bold',flex:1}}>{job.running?(job.cancelled?'Останавливается после текущего действия…':'Выполняется в фоне'):'Последнее фоновое действие'}</Text>{job.running&&<Button size="small" disabled={job.cancelled} onClick={stop}>Остановить</Button>}</Box><Text sx={{fontSize:0}}>Аккаунтов завершено: {done}/{rows.length} · действий: {steps} · ошибок: {failed}</Text>{job.error&&<Flash variant="danger">{job.error}</Flash>}{rows.filter(r=>r.error||r.results.some(x=>x.earned!=null||x.result?.amount!=null||x.result?.snowflakes!=null)).map(row=><Box key={row.id} sx={{mt:1,fontSize:0}}><Text sx={{fontWeight:'semibold'}}>{row.name}</Text>{row.error&&<Text sx={{color:'danger.fg'}}> · {row.error}{row.resynced?' · состояние перечитано':''}</Text>}{row.results.map((entry,i)=>entry.earned!=null?<Text key={i}> · +{entry.earned} снежинок</Text>:entry.result?.snowflakes!=null?<Text key={i}> · +{entry.result.snowflakes} снежинок</Text>:entry.result?.amount!=null?<Text key={i}> · {entry.result.crystals?'алмазы':(entry.result.item_id!=null?ITEMS_BY_ID[entry.result.item_id]?.name||`предмет #${entry.result.item_id}`:'предмет')} × {entry.result.amount}</Text>:null)}</Box>)}</Box>}</Box>;
+}

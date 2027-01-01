@@ -3,6 +3,7 @@ import {Box,Button,Flash,Heading,Label,Spinner,Text} from '@primer/react';
 import {GiftIcon,SyncIcon} from '@primer/octicons-react';
 import {api} from '../api';
 import {resyncEvent} from '../longNightResync';
+import {useLongNightBackground,LongNightBackgroundStatus} from '../hooks/useLongNightBackground';
 
 type Kind='skating'|'sleigh';
 type Game={solved:boolean;perfect:boolean;fewest:number;reward?:{solved?:number;perfect?:number}};
@@ -12,7 +13,7 @@ type Row={id:number;name:string;loading:boolean;data?:State;rewards?:Rewards|nul
 const games:{kind:Kind;name:string}[]=[{kind:'skating',name:'Каток'},{kind:'sleigh',name:'Сани Деда Мороза'}];
 async function request(url:string,init?:RequestInit){const r=await fetch(url,init),j=await r.json();if(!r.ok||!j.ok)throw Error(j.error||`HTTP ${r.status}`);return j;}
 export function LongNightPuzzles(){
- const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState<number|null>(null),[bulk,setBulk]=useState(false),[error,setError]=useState('');
+ const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(false),[busy,setBusy]=useState<number|null>(null),[error,setError]=useState('');
  const generation=useRef(0);
  const load=useCallback(async(force=false)=>{
   const run=++generation.current;setLoading(true);setError('');
@@ -29,14 +30,13 @@ export function LongNightPuzzles(){
   finally{if(run===generation.current)setLoading(false);}
  },[]);
  useEffect(()=>{void load();return()=>{generation.current++}},[load]);
+ const background=useLongNightBackground('puzzles',()=>void load(true)),bulk=background.busy;
  const eligible=rows.filter(row=>!row.loading&&row.data&&games.some(({kind})=>{const game=row.data?.[kind];return game&&!game.solved&&!game.perfect}));
  async function recover(id:number,e:unknown){setRows(prev=>prev.map(x=>x.id===id?{...x,data:undefined,loading:true,error:'Перечитываем головоломки…'}:x));try{const j=await resyncEvent(id,'puzzles');setRows(prev=>prev.map(x=>x.id===id?{...x,data:j.data,rewards:j.rewards,loading:false,error:`${String(e)} · состояние обновлено, проверьте результат`}:x));}catch{setRows(prev=>prev.map(x=>x.id===id?{...x,loading:false,error:'Игра не отвечает, результат не подтверждён. Нажмите «Обновить».'}:x));}}
  async function solveAll(){
-  if(bulk||busy!==null||loading||!eligible.length)return;setBulk(true);
-  try{for(const row of eligible){let data=row.data;for(const {kind} of games){const game=data?.[kind];if(!game||game.solved||game.perfect)continue;
-   try{const j=await request(`/api/long-night/${row.id}/puzzles/${kind}`,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});data=j.data;setRows(prev=>prev.map(x=>x.id===row.id?{...x,data:j.data,rewards:j.rewards,error:undefined,notice:j.already?'Уже решено идеально':`Получено: ${j.earned??'—'} снежинок`}:x));}
-   catch(e){await recover(row.id,e);break;}
-  }}}finally{setBulk(false);}
+  if(bulk||busy!==null||loading||!eligible.length)return;
+  const plans=eligible.map(row=>({id:row.id,steps:games.filter(({kind})=>{const game=row.data?.[kind];return game&&!game.solved&&!game.perfect}).map(({kind})=>({action:kind,body:{}}))})).filter(plan=>plan.steps.length);
+  await background.start(plans);
  }
  async function solve(row:Row,kind:Kind){
   if(busy!==null||bulk||row.loading)return;setBusy(row.id);
@@ -48,7 +48,7 @@ export function LongNightPuzzles(){
   finally{setBusy(null);}
  }
  return <Box sx={{p:3}}><Box sx={{display:'flex',alignItems:'center',gap:2,mb:3}}><Heading sx={{flex:1}}>Головоломки</Heading><Button variant="primary" leadingVisual={GiftIcon} loading={bulk} disabled={bulk||loading||busy!==null||eligible.length===0} onClick={()=>void solveAll()}>Сыграть все ({eligible.length})</Button><Button leadingVisual={SyncIcon} onClick={()=>void load(true)} disabled={loading||bulk||busy!==null}>Обновить</Button></Box>
-  {error&&<Flash variant="danger" sx={{mb:3}}>{error}</Flash>}{loading&&!rows.length&&<Spinner/>}{!loading&&!rows.length&&!error&&<Text>Нет аккаунтов с токенами</Text>}
+  <LongNightBackgroundStatus job={background.job} error={background.error} stop={()=>void background.stop()}/>{error&&<Flash variant="danger" sx={{mb:3}}>{error}</Flash>}{loading&&!rows.length&&<Spinner/>}{!loading&&!rows.length&&!error&&<Text>Нет аккаунтов с токенами</Text>}
   {rows.map(row=><Box key={row.id} sx={{border:'1px solid',borderColor:'border.default',borderRadius:2,mb:3}}>
    <Box sx={{display:'flex',gap:2,p:3,bg:'canvas.subtle',borderBottom:'1px solid',borderColor:'border.default'}}><Text sx={{fontWeight:'bold',flex:1}}>{row.name}</Text>{row.data&&<Label>День {row.data.day}</Label>}</Box>
    <Box sx={{p:3,display:'flex',flexDirection:'column',gap:2}}>{row.loading&&<Spinner size="small"/>}{row.error&&<Flash variant="danger">{row.error}</Flash>}{row.notice&&<Flash variant="success">{row.notice}</Flash>}

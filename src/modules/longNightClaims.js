@@ -1,7 +1,10 @@
 'use strict';
-// Список наград строится по свежему ответу игры, без покупок и открытия календаря.
+// Список наград строится по свежему ответу игры.
 function availableClaims(event,section){
   const claims=[];
+  if(section==='calendar'&&event?.can_collect){
+    for(const [index,window] of (Array.isArray(event.calendar)?event.calendar:[]).entries())if(!window.opened)claims.push({key:`window:${index+1}`,body:{kind:'window',day:index+1}});
+  }
   if(section==='tasks'&&event?.can_collect){
     if(event.today?.finished&&!event.today?.light_claimed)claims.push({key:'day',body:{kind:'day',day:event.day}});
     if(event.due_earlier)claims.push({key:'earlier',body:{kind:'all',day:event.day}});

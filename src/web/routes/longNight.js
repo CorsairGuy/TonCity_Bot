@@ -1,5 +1,7 @@
 'use strict';
 module.exports=function(app,{makeApiForAccount,midErr}){
+  const backgroundHandlers=new Map();
+  const registerBackgroundAction=(path,handler)=>{backgroundHandlers.set(path,handler);app.post(path,handler)};
   const paths={event:'/long-night/',shop:'/long-night/shop',island:'/long-night/island',rating:'/long-night/island/leaderboard',puzzles:'/long-night/puzzles',fishing:'/long-night/fishing',gifts:'/long-night/gifts',offers:'/long-night/offers'};
   // Данные разделов общие между вкладками: свежий повторный вход не повторяет GET в игру.
   const sectionCache=new Map(),sectionPending=new Map(),ttl=90_000;
@@ -80,16 +82,46 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       })().catch(()=>{job.running=false;job.error='Авторыбалка остановилась из-за ошибки';});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
+  const backgroundJobs=new Map();
+  app.get('/api/long-night/background/status',async(req,res)=>{const section=String(req.query?.section||'');res.json({ok:true,job:backgroundJobs.get(section)||null});});
+  app.post('/api/long-night/background/stop',async(req,res)=>{const job=backgroundJobs.get(req.body?.section);if(job?.running)job.cancelled=true;res.json({ok:true,job:job||null});});
+  app.post('/api/long-night/background/start',async(req,res)=>{
+    const {section,plans}=req.body||{},allowed={puzzles:['skating','sleigh'],shop:['buy'],offers:['offer-buy','offer-claim'],gifts:['gift-open','gift-own-account','gift-player-give'],fishing:['cast','deeper','keep','pearls'],calendar:['claim'],tasks:['claim'],rewards:['claim']};
+    if(!Object.prototype.hasOwnProperty.call(allowed,section)||!Array.isArray(plans)||!plans.length||plans.length>5000||plans.some(p=>!Number.isSafeInteger(p?.id)||p.id<1||!Array.isArray(p.steps)||!p.steps.length||p.steps.length>100||p.steps.some(step=>!step||!allowed[section].includes(step.action)||!step.body||typeof step.body!=='object'||Array.isArray(step.body)))||new Set(plans.map(p=>p.id)).size!==plans.length)return res.status(400).json({ok:false,error:'Некорректный план фонового действия'});
+    if(backgroundJobs.get(section)?.running)return res.status(409).json({ok:false,error:'Фоновое действие этого раздела уже выполняется'});
+    try{const{Account}=require('../../db/index'),accounts=await Account.findAll({attributes:['id','name','access_token']});const valid=new Map(accounts.filter(a=>a.access_token&&a.access_token!=='placeholder').map(a=>[Number(a.id),a]));if(plans.some(p=>!valid.has(p.id)))return res.status(400).json({ok:false,error:'Аккаунт недоступен'});
+      if(backgroundJobs.get(section)?.running)return res.status(409).json({ok:false,error:'Фоновое действие этого раздела уже выполняется'});
+      const job={id:Date.now(),section,running:true,cancelled:false,startedAt:Date.now(),rows:plans.map(p=>({id:p.id,name:valid.get(p.id).name,status:'waiting',completed:0,total:p.steps.length,results:[]}))};backgroundJobs.set(section,job);res.json({ok:true,job});
+      void (async()=>{let cursor=0;
+       async function invoke(path,params,body){let code=200,payload;const response={status(n){code=n;return this},json(value){payload=value;return this}};await backgroundHandlers.get(path)({params,body,query:{}},response);if(code>=400||!payload?.ok)throw Error(payload?.error||`HTTP ${code}`);return payload;}
+       async function worker(){for(;;){const index=cursor++;if(index>=plans.length)return;const plan=plans[index],row=job.rows[index];if(job.cancelled){row.status='cancelled';continue;}row.status='running';
+        for(const step of plan.steps){if(job.cancelled){row.status='cancelled';break;}try{
+         const params={accountId:String(plan.id)},body=structuredClone(step.body);let path;
+         if(section==='puzzles'){path='/api/long-night/:accountId/puzzles/:type';params.type=step.action;}
+         else if(section==='fishing'){path='/api/long-night/:accountId/fishing/:action';params.action=step.action;}
+         else if(['calendar','tasks','rewards'].includes(section)){const api=await makeApiForAccount(plan.id),fresh=await api.get(paths.event),available=require('../../modules/longNightClaims').availableClaims(fresh,section);if(!available.some(c=>c.key===body.key&&JSON.stringify(c.body)===JSON.stringify(body.claim)))continue;path='/api/long-night/:accountId/claim';Object.assign(body,body.claim);delete body.key;delete body.claim;}
+         else if(step.action==='gift-open'){
+          path='/api/long-night/:accountId/gift-action';const api=await makeApiForAccount(plan.id),fresh=await api.get(paths.gifts);
+          if((!Number.isFinite(Number(fresh?.opens_left))||Number(fresh.opens_left)<1)||!Array.isArray(fresh?.waiting)||!fresh.waiting.some(g=>String(g.id)===String(body.id)))throw Error('Подарок уже недоступен или дневной лимит исчерпан');body.action='open';
+         }else path=step.action==='buy'?'/api/long-night/:accountId/buy':`/api/long-night/:accountId/${step.action}`;
+         invalidateSections(String(plan.id));const result=await invoke(path,params,body);invalidateSections(String(plan.id));row.completed++;row.results.push({action:step.action,result:result.result??result.data?.result??null,earned:result.earned??null,exchange:result.exchange??null,resynced:!!result.resynced});
+        }catch(e){row.status='error';row.error=midErr(e);invalidateSections(String(plan.id));try{const api=await makeApiForAccount(plan.id);row.data=await api.get(paths[section]||paths.event);row.resynced=true;}catch(_){}break;}}
+        if(row.status==='running')row.status='done';
+       }}
+       try{await Promise.all(Array.from({length:Math.min(3,plans.length)},()=>worker()));}finally{job.running=false;job.finishedAt=Date.now();}
+      })().catch(e=>{job.running=false;job.error=midErr(e)});
+    }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
+  });
   app.get('/api/long-night/:accountId/:section',async(req,res)=>{
     try{const path=paths[req.params.section];if(!path)return res.status(400).json({ok:false,error:'Неизвестный раздел'});
       const data=req.params.section==='island'?await readIsland(req.params.accountId):await readSection(req.params.accountId,req.params.section,req.query?.force==='1');
       if(req.params.section==='gifts')try{giftHistory.current(req.params.accountId,data)}catch(e){console.error('Gift history:',e.message)}
-      const claims=req.params.section==='event'?Object.fromEntries(['tasks','rewards'].map(section=>[section,require('../../modules/longNightClaims').availableClaims(data,section)])):undefined;
+      const claims=req.params.section==='event'?Object.fromEntries(['calendar','tasks','rewards'].map(section=>[section,require('../../modules/longNightClaims').availableClaims(data,section)])):undefined;
       const rewards=req.params.section==='puzzles'?await puzzleCache(req.params.accountId,data.day).catch(()=>null):undefined;
       res.json({ok:true,data,claims,rewards});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/fishing/:action',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/fishing/:action',async(req,res)=>{
     const action=req.params.action;if(!['cast','deeper','keep','pearls'].includes(action))return res.status(400).json({ok:false,error:'Неизвестное действие рыбалки'});
     const ops=require('../lib/opRegistry'),key='longNightFishing:'+req.params.accountId;if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Действие рыбалки уже выполняется'});
     try{const data=await ops.run(key,async()=>{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.fishing);let body;
@@ -123,13 +155,13 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     if(!data)try{data=await api.get(paths.gifts)}catch(_){}
     const historySaved=saveGift(sender,player,data,{sent:true});return{result,data,resynced,historySaved};
   }
-  app.post('/api/long-night/:accountId/gift-action',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/gift-action',async(req,res)=>{
     const {action,id}=req.body||{};if(!['give','open'].includes(action)||!(typeof id==='string'||Number.isSafeInteger(id))||!String(id).length||String(id).length>100)return res.status(400).json({ok:false,error:'Некорректный подарок'});
     try{const api=await makeApiForAccount(req.params.accountId);if(action==='give')return res.json({ok:true,...await giveGift(api,req.params.accountId,id)});
       const result=await api.post('/long-night/gifts/open',{id});let data=null;try{data=await api.get(paths.gifts)}catch(_){}res.json({ok:true,result,data});
     }catch(e){res.status(e.status||500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/gift-own-account',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/gift-own-account',async(req,res)=>{
     const sender=Number(req.params.accountId),targetId=req.body?.target_account_id;
     if(!Number.isSafeInteger(sender)||!Number.isSafeInteger(targetId)||sender<=0||targetId<=0||sender===targetId)return res.status(400).json({ok:false,error:'Выберите другой аккаунт'});
     try{const{Account}=require('../../db/index'),target=await Account.findByPk(targetId);if(!target?.access_token||target.access_token==='placeholder')return res.status(404).json({ok:false,error:'У получателя нет токена'});
@@ -138,18 +170,18 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       const api=await makeApiForAccount(sender);res.json({ok:true,...await giveGift(api,sender,uid)});
     }catch(e){res.status(e.status||500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/gift-player-give',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/gift-player-give',async(req,res)=>{
     const id=req.body?.id;if(!(typeof id==='string'&&/^\d+$/.test(id))&&!(Number.isSafeInteger(id)&&id>0))return res.status(400).json({ok:false,error:'Некорректный игровой ID'});
     try{const api=await makeApiForAccount(req.params.accountId);res.json({ok:true,...await giveGift(api,req.params.accountId,id)});}catch(e){res.status(e.status||500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/offer-buy',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/offer-buy',async(req,res)=>{
     const {day,price}=req.body||{};if(!Number.isInteger(day)||!price||typeof price!=='object')return res.status(400).json({ok:false,error:'Некорректное предложение'});
     try{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.offers),offer=state?.offer,current=offer?.price;
       if(state?.day!==day||!offer||offer.bought||!current||current.stars||current.nanotons||(!current.coins&&!current.crystals)||JSON.stringify(current)!==JSON.stringify(price))return res.status(409).json({ok:false,error:'Предложение изменилось или оплата недоступна; обновите данные'});
       const result=await api.post('/long-night/offers/buy',{day});let data=null;try{data=await api.get(paths.offers)}catch(_){}res.json({ok:true,result,data});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/offer-claim',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/offer-claim',async(req,res)=>{
     const tier=req.body?.tier;if(!Number.isInteger(tier)||tier<=0)return res.status(400).json({ok:false,error:'Некорректная награда'});
     try{const api=await makeApiForAccount(req.params.accountId),state=await api.get(paths.offers),step=state?.steps?.find(x=>x.offers===tier&&!x.claimed&&state.bought>=x.offers);if(!step)return res.status(409).json({ok:false,error:'Награда недоступна; обновите данные'});
       const result=await api.post('/long-night/claim',{kind:'offers',tier});let data=null;try{data=await api.get(paths.offers)}catch(_){}res.json({ok:true,result,data});
@@ -184,7 +216,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       res.json({ok:true,results});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/puzzles/:type',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/puzzles/:type',async(req,res)=>{
     const type=req.params.type;if(!['skating','sleigh'].includes(type))return res.status(400).json({ok:false,error:'Неизвестная головоломка'});
     const key='longNightPuzzle:'+req.params.accountId;const ops=require('../lib/opRegistry');
     if(ops.statusOf([key])[key])return res.status(409).json({ok:false,error:'Головоломка аккаунта уже решается'});
@@ -209,7 +241,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
       res.json({ok:true,...output});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
   });
-  app.post('/api/long-night/:accountId/claim',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/claim',async(req,res)=>{
     try{const b=req.body||{};if(!['window','day','all','lights','road'].includes(b.kind)&&!(/^[a-z][a-z0-9_]{0,80}$/.test(b.kind||'')))return res.status(400).json({ok:false,error:'Некорректная награда'});
       const api=await makeApiForAccount(req.params.accountId);const result=await api.post('/long-night/claim',b);res.json({ok:true,result});
     }catch(e){res.status(500).json({ok:false,error:midErr(e)});}
@@ -228,10 +260,10 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     if(exhaustiveJob?.running)return res.status(409).json({ok:false,error:'Полный перебор уже выполняется'});
     try{const island=await readIsland(String(id)),fingerprint=layoutFingerprint(island);if(exhaustiveJob?.running)return res.status(409).json({ok:false,error:'Полный перебор уже выполняется'});
       const saved=islandPlans.get(String(id)),initialPlan=saved?.fingerprint===fingerprint?saved.plan:null;
-      const job=exhaustiveJob={id:Date.now(),accountId:id,running:true,stopping:false,startedAt:Date.now(),nodes:0,examined:0,bestRate:Number(island.rate)||0};
+      const job=exhaustiveJob={id:Date.now(),accountId:id,running:true,stopping:false,startedAt:Date.now(),nodes:0,examined:0,pruned:0,bestRate:Number(island.rate)||0};
       const handle=exhaustiveHandle=require('../../modules/longNightLayoutWorker').startExhaustive(island,{initialPlan,onProgress:p=>{Object.assign(job,p)}});
       let checking=false;const monitor=setInterval(async()=>{if(!job.running||job.stopping||checking)return;checking=true;try{const current=await readIsland(String(id));if(job.running&&layoutFingerprint(current)!==fingerprint){job.stale=true;job.stopping=true;handle.cancel();}}catch(_){}finally{checking=false}},30000);monitor.unref?.();
-      handle.done.then(plan=>{clearInterval(monitor);if(job.stale){Object.assign(job,{running:false,finishedAt:Date.now(),status:'stale',error:'Остров изменился во время перебора. Запустите поиск заново.'});return;}const token=require('node:crypto').randomUUID();islandPlans.set(String(id),{token,fingerprint,plan,expires:Date.now()+10*60*1000});Object.assign(job,{running:false,finishedAt:Date.now(),status:plan.cancelled?'stopped':'finished',examined:plan.examined,nodes:plan.searchNodes,bestRate:plan.estimatedRate,plan:{accountId:id,token,...plan}});}).catch(e=>{clearInterval(monitor);Object.assign(job,{running:false,finishedAt:Date.now(),status:'error',error:midErr(e)});});
+      handle.done.then(plan=>{clearInterval(monitor);if(job.stale){Object.assign(job,{running:false,finishedAt:Date.now(),status:'stale',error:'Остров изменился во время перебора. Запустите поиск заново.'});return;}const token=require('node:crypto').randomUUID();islandPlans.set(String(id),{token,fingerprint,plan,expires:Date.now()+10*60*1000});Object.assign(job,{running:false,finishedAt:Date.now(),status:plan.cancelled?'stopped':'finished',examined:plan.examined,nodes:plan.searchNodes,pruned:plan.pruned,bestRate:plan.estimatedRate,plan:{accountId:id,token,...plan}});}).catch(e=>{clearInterval(monitor);Object.assign(job,{running:false,finishedAt:Date.now(),status:'error',error:midErr(e)});});
       res.json({ok:true,job});
     }catch(e){if(exhaustiveJob?.accountId===id&&exhaustiveJob.running)exhaustiveJob.running=false;res.status(500).json({ok:false,error:midErr(e)});}
   });
@@ -320,7 +352,7 @@ module.exports=function(app,{makeApiForAccount,midErr}){
     finally{islandReads.delete(req.params.accountId);}
     });
   });
-  app.post('/api/long-night/:accountId/buy',async(req,res)=>{
+  registerBackgroundAction('/api/long-night/:accountId/buy',async(req,res)=>{
     try{const {offer,amount,expected_price}=req.body||{};if(!(typeof offer==='string'&&/^[a-z0-9_]{1,80}$/.test(offer))||!Number.isSafeInteger(amount)||amount<1||!Number.isFinite(expected_price)||expected_price<0)return res.status(400).json({ok:false,error:'Некорректная покупка'});
       const api=await makeApiForAccount(req.params.accountId);const shop=await api.get('/long-night/shop');const item=shop?.offers?.find(x=>x.id===offer);
       if(!item||item.locked||!Number.isFinite(item.price)||item.price!==expected_price||!Number.isFinite(item.limit)||!Number.isFinite(item.bought)||amount>item.limit-item.bought||!Number.isFinite(shop.snowflakes)||amount*item.price>shop.snowflakes)return res.status(409).json({ok:false,error:'Цена, баланс или лимит изменились; обновите магазин'});
