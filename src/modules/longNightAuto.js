@@ -16,6 +16,9 @@ function selectedIds(ids){const all=ids||require('../utils/accountLoops').listCl
 function structuralKey(s){return JSON.stringify({running:!!s.running,fire:s.fire,tree:[!!s.tree?.upgraded,s.tree?.rate],board:(s.board||[]).map(c=>[c.x,c.y,c.ground]),pieces:(s.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))),residents:(s.residents||[]).map(r=>r.resident).sort(),available:(s.buildings||[]).filter(b=>b.cost!=null&&Number(b.day)<=Number(s.day)).map(b=>[b.kind,b.cost,b.max??null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))});}
 function fingerprint(s){return JSON.stringify({key:structuralKey(s),rate:s.rate,pieces:(s.pieces||[]).map(p=>[p.kind,p.resident??null,p.level??null,p.x,p.y,p.rate,p.granted]),lit:(s.board||[]).map(c=>!!c.lit)});}
 const at=(p,q)=>p.x===q.x&&p.y===q.y;
+// Игра начисляет бонус огоньков при сборе и округляет итог вниз.
+function collectableWarmth(state){const stored=Math.max(0,Number(state?.stored)||0),fire=Math.max(0,Number(state?.fire)||0);return Math.floor(stored*(1+fire*0.1));}
+function effectiveRate(state){return Math.max(0,Number(state?.rate)||0)*(1+Math.max(0,Number(state?.fire)||0)*0.1);}
 function chooseNext(state){
  if(!state?.running)return null;
  const model=prepare(state),pieces=model.pieces,free=model.plots.filter(p=>!model.current.some(q=>at(p,q))),details=model.details(model.current),current=model.score(model.current),warmth=Number(state.warmth);
@@ -51,7 +54,7 @@ function chooseNext(state){
  if(!state.tree?.upgraded&&Number.isFinite(state.tree?.upgrade_cost)&&state.tree.upgrade_cost>=0&&Number(state.day)>=Number(state.tree.upgrade_day)){
   const gain=Math.max(0,14-(Number(state.tree.rate)||0));if(gain>0)candidates.push({action:'upgrade-tree',body:{},description:'улучшить ёлку',cost:state.tree.upgrade_cost,estimatedGain:gain,estimated:true});
  }
- const total=warmth+Math.max(0,Number(state.stored)||0),rate=Math.max(0,Number(state.rate)||0);
+ const total=warmth+collectableWarmth(state),rate=effectiveRate(state);
  const efficiency=x=>{const wait=Math.max(0,x.cost-total);return (wait>0&&rate<=0)?Infinity:(wait?wait/rate:0)+x.cost/Math.max(x.estimatedGain,0.001)};
  candidates.sort((a,b)=>efficiency(a)-efficiency(b)||b.estimatedGain-a.estimatedGain);return candidates[0]||null;
 }
@@ -67,7 +70,7 @@ async function cycle(api,account,{isEnabled=enabled,calculatePlan=calculate}={})
    let observed;try{observed=await api.get('/long-night/island')}catch(_){}
    const oldPiece=before.pieces?.[body.piece],newPiece=observed?.pieces?.[body.piece];
    const applied=action==='move'?!!oldPiece&&!!newPiece&&newPiece.kind===oldPiece.kind&&(newPiece.resident??null)===(oldPiece.resident??null)&&newPiece.x===body.x&&newPiece.y===body.y:
-    action==='collect'?Number(before.stored)>0&&Number(observed?.warmth)+0.01>=Number(before.warmth)+Number(before.stored):confirmed(before,observed,{action,body});
+    action==='collect'?collectableWarmth(before)>0&&Number(observed?.warmth)+0.01>=Number(before.warmth)+collectableWarmth(before):confirmed(before,observed,{action,body});
    if(!applied)throw Error(`Игра не подтвердила ${action}; состояние перечитано, авторазвитие остановлено${error?`: ${error.message}`:''}`);
    next=observed;logger.warn(`[${account.name}] [long-night-auto] ответ ${action} потерян; действие подтверждено повторным чтением`);
   }
@@ -77,7 +80,7 @@ async function cycle(api,account,{isEnabled=enabled,calculatePlan=calculate}={})
   const action=chooseNext(state);if(!action)break;const fresh=await api.get('/long-night/island');if(fingerprint(fresh)!==fingerprint(state))throw Error('Остров изменился во время расчёта');
   const cash=Number(fresh.warmth),stored=Math.max(0,Number(fresh.stored)||0),rate=Math.max(0,Number(fresh.rate)||0),hours=Number(fresh.storage_hours),capacity=Number.isFinite(hours)&&hours>0?hours*rate:null;
   if(cash<action.cost){
-   if(cash+stored>=action.cost||(capacity!=null&&stored>=capacity-0.01&&stored>0)){
+   if(cash+collectableWarmth(fresh)>=action.cost||(capacity!=null&&stored>=capacity-0.01&&stored>0)){
     const after=await mutate('collect',{},fresh);if(!Number.isFinite(Number(after.warmth))||Number(after.warmth)+0.01<cash){readCheckpoint()[key]={...saved,blocked:true};saveCheckpoint();throw Error('Игра не подтвердила сбор тепла; авторазвитие остановлено')}state=after;collected++;if(Number(state.warmth)<action.cost)break;
    }else{state=fresh;break;}
   }else state=fresh;
@@ -94,11 +97,11 @@ async function cycle(api,account,{isEnabled=enabled,calculatePlan=calculate}={})
   }
   readCheckpoint()[key]={lastKey:structuralKey(state),blocked:false};saveCheckpoint();
  }
- const next=chooseNext(state),available=(Number(state.warmth)||0)+Math.max(0,Number(state.stored)||0),rate=Math.max(0,Number(state.rate)||0);let nextAt=null;
+ const next=chooseNext(state),available=(Number(state.warmth)||0)+collectableWarmth(state),rate=effectiveRate(state);let nextAt=null;
  if(next&&next.cost<=available)nextAt=Date.now()+1000;
  else if(next&&rate>0){const wait=Math.max(0,(next.cost-available)/rate*3600000),full=Number(state.full_in_seconds),untilFull=Number.isFinite(full)&&full>0?full*1000:5*60*1000;nextAt=Date.now()+Math.max(1000,Math.min(wait,untilFull));}
  const forecast=next?` · следующее: ${next.description}, ${Math.ceil(next.cost)} тепла`:'';
  const message=`Тепло ${Number(state.rate).toFixed(1)}/ч · действий ${actions} · сборов ${collected} · перемещений ${moves}${forecast}`;note(message,nextAt);return{actions,moves,collected,rate:state.rate,nextAt};
 }
 async function runLoop(){const due=new Map();while(true){const ids=selectedIds(),now=Date.now(),clients=require('../utils/accountLoops').listClients(),active=new Set(clients.map(c=>Number(c.account.id)));for(const id of due.keys())if(!ids.has(id)||!active.has(id))due.delete(id);for(const {api,account} of clients){const id=Number(account.id);if(!ids.has(id)||(due.get(id)||0)>now)continue;const key='longNightLayout:'+id;if(ops.statusOf([key])[key]){due.set(id,Date.now()+10000);continue;}try{const result=await ops.run(key,()=>cycle(api,account));due.set(id,Math.min(result.nextAt??Infinity,Date.now()+5*60*1000))}catch(e){const transient=/ECONNABORTED|ETIMEDOUT|ECONNRESET|нет ответа|timeout/i.test(`${e.code||''} ${e.message||''}`),nextAt=Date.now()+(transient?30000:5*60*1000);due.set(id,nextAt);status.set(id,{message:transient?'Игра не ответила; повторная проверка острова через 30 секунд':e.message,at:Date.now(),nextAt,error:true});logger.warn(`[${account.name}] [long-night-auto] ${e.message}`)}}const next=Math.min(Date.now()+60_000,...due.values());await sleep(Math.max(1000,next-Date.now()));}}
-module.exports={chooseNext,structuralKey,fingerprint,cycle,runLoop,reset,getStatus,selectedIds,enabled};
+module.exports={chooseNext,structuralKey,fingerprint,cycle,runLoop,reset,getStatus,selectedIds,enabled,collectableWarmth,effectiveRate};
